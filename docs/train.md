@@ -7,18 +7,18 @@ https://api.sncf.com/v1/coverage/sncf/stop_areas/{s_id}/vehicle_journeys?datetim
 ## Metrics
 110 km/h = 30.5 m/s
 
-Temps de passage
-train 150 m → 150 / 30.5 ≈ 4.9 s
-train 200 m → 200 / 30.5 ≈ 6.5 s
+Pass-through time
+150 m train → 150 / 30.5 ≈ 4.9 s
+200 m train → 200 / 30.5 ≈ 6.5 s
 
 ## Config
-Mode : vidéo Full HD
-FPS : 60 fps
-Shutter :
-1/500 à 1/1000
-ISO : auto ou fixe bas
-Mise au point : manuel (important)
-Stabilisation : OFF si trépied
+Mode: Full HD video
+FPS: 60 fps
+Shutter:
+1/500 to 1/1000
+ISO: auto or fixed low
+Focus: manual (important)
+Stabilization: OFF if on a tripod
 
 
 

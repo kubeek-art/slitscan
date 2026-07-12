@@ -1,206 +1,206 @@
-# ESP32 DevKit V1 — fiche technique et brochage
+# ESP32 DevKit V1 — datasheet and pinout
 
-Documentation pour la carte **ESP32 DevKit V1** (modèle 30 ou 38 broches, basé sur le module **ESP-WROOM-32**), avec recommandations de câblage pour un **module relais** et un driver pas-à-pas **DRV8825**.
+Documentation for the **ESP32 DevKit V1** board (30 or 38 pin model, based on the **ESP-WROOM-32** module), with wiring recommendations for a **relay module** and a **DRV8825** stepper driver.
 
 ---
 
-## 1. Caractéristiques générales
+## 1. General characteristics
 
-| Paramètre               | Valeur                                              |
+| Parameter               | Value                                               |
 |-------------------------|-----------------------------------------------------|
-| MCU                     | Xtensa LX6 dual-core, jusqu'à **240 MHz**           |
-| Flash                   | 4 MB (typique)                                      |
+| MCU                     | Xtensa LX6 dual-core, up to **240 MHz**             |
+| Flash                   | 4 MB (typical)                                      |
 | SRAM                    | 520 KB                                              |
 | Wi-Fi                   | 802.11 b/g/n (2.4 GHz)                              |
 | Bluetooth               | BT 4.2 + BLE                                        |
-| GPIO totaux             | 34 (numérotés GPIO0–GPIO39, mais pas tous exposés)  |
-| GPIO exposés DevKit V1  | **25 utilisables** (sur les 30 ou 38 broches)       |
-| ADC                     | 18 canaux 12 bits (SAR ADC1 + ADC2)                 |
+| Total GPIO              | 34 (numbered GPIO0–GPIO39, but not all exposed)     |
+| Exposed GPIO DevKit V1  | **25 usable** (out of the 30 or 38 pins)            |
+| ADC                     | 18 channels, 12 bits (SAR ADC1 + ADC2)              |
 | DAC                     | 2 × 8 bits (GPIO25, GPIO26)                         |
-| Touch                   | 10 entrées capacitives                              |
-| PWM (LEDC)              | 16 canaux indépendants, fréquence/résolution config |
-| UART / SPI / I²C / I²S  | Multiples instances, mappables sur (presque) toute broche |
-| Tension d'alimentation  | **5 V** via USB ou pin VIN ; **3.3 V** régulé interne |
-| Tension logique GPIO    | **3.3 V** (⚠️ **PAS 5 V tolérant**)                |
-| Courant max par GPIO    | **40 mA** absolu, **20 mA** recommandé              |
-| Courant total tous GPIO | ~200 mA cumulés                                     |
-| Courant régulateur 3.3V | ~600 mA (selon AMS1117 du DevKit)                   |
+| Touch                   | 10 capacitive inputs                                |
+| PWM (LEDC)              | 16 independent channels, configurable freq/resolution |
+| UART / SPI / I²C / I²S  | Multiple instances, mappable to (almost) any pin    |
+| Supply voltage          | **5 V** via USB or VIN pin ; **3.3 V** internally regulated |
+| GPIO logic voltage      | **3.3 V** (⚠️ **NOT 5 V tolerant**)                |
+| Max current per GPIO    | **40 mA** absolute, **20 mA** recommended           |
+| Total current all GPIO  | ~200 mA combined                                    |
+| 3.3V regulator current  | ~600 mA (depending on the DevKit's AMS1117)         |
 
 ---
 
-## 2. Brochage DevKit V1 (38 broches)
+## 2. DevKit V1 pinout (38 pins)
 
 ```
                      ┌──────────────┐
               EN ────┤ EN     GPIO23├──── MOSI / I2C-SDA possible
-       (ADC1) GPIO36 ┤ VP     GPIO22├──── I2C-SCL (par défaut)
-       (ADC1) GPIO39 ┤ VN     GPIO1 ├──── TX0 (USB serial — à éviter)
-       (ADC1) GPIO34 ┤ 34     GPIO3 ├──── RX0 (USB serial — à éviter)
-       (ADC1) GPIO35 ┤ 35     GPIO21├──── I2C-SDA (par défaut)
+       (ADC1) GPIO36 ┤ VP     GPIO22├──── I2C-SCL (default)
+       (ADC1) GPIO39 ┤ VN     GPIO1 ├──── TX0 (USB serial — avoid)
+       (ADC1) GPIO34 ┤ 34     GPIO3 ├──── RX0 (USB serial — avoid)
+       (ADC1) GPIO35 ┤ 35     GPIO21├──── I2C-SDA (default)
        (ADC1) GPIO32 ┤ 32     GND   ├──── GND
        (ADC1) GPIO33 ┤ 33     GPIO19├──── MISO
         (DAC) GPIO25 ┤ 25     GPIO18├──── SCK
-        (DAC) GPIO26 ┤ 26     GPIO5 ├──── ⚠ strapping (HIGH au boot)
+        (DAC) GPIO26 ┤ 26     GPIO5 ├──── ⚠ strapping (HIGH at boot)
               GPIO27 ┤ 27     GPIO17├──── TX2
               GPIO14 ┤ 14     GPIO16├──── RX2
               GPIO12 ┤ 12     GPIO4 ├──── 
              GND ────┤ GND    GPIO0 ├──── ⚠ strapping (BOOT button)
-              GPIO13 ┤ 13     GPIO2 ├──── ⚠ strapping + LED interne
+              GPIO13 ┤ 13     GPIO2 ├──── ⚠ strapping + internal LED
             (Flash) D2 ┤ D2   GPIO15├──── ⚠ strapping
-            (Flash) D3 ┤ D3   D1    ├──── (Flash — ne pas utiliser)
-            (Flash) CMD┤ CMD  D0    ├──── (Flash — ne pas utiliser)
-                  5V ──┤ 5V   CLK   ├──── (Flash — ne pas utiliser)
+            (Flash) D3 ┤ D3   D1    ├──── (Flash — do not use)
+            (Flash) CMD┤ CMD  D0    ├──── (Flash — do not use)
+                  5V ──┤ 5V   CLK   ├──── (Flash — do not use)
                      └──────────────┘
 ```
 
-> Sur les DevKit **30 broches**, les GPIO9, GPIO10, GPIO11 (D2/D3/CMD) et GPIO6/7/8 ne sont pas sortis : c'est volontaire car ils sont **réservés à la flash interne** — ne **jamais** les utiliser.
+> On the **30 pin** DevKit, GPIO9, GPIO10, GPIO11 (D2/D3/CMD) and GPIO6/7/8 are not brought out: this is intentional because they are **reserved for the internal flash** — **never** use them.
 
 ---
 
-## 3. Classification des broches
+## 3. Pin classification
 
-### ✅ Broches sûres à utiliser (entrée/sortie sans précaution)
+### ✅ Safe pins to use (input/output without precaution)
 
 `GPIO4, GPIO13, GPIO14, GPIO16, GPIO17, GPIO18, GPIO19, GPIO21, GPIO22, GPIO23, GPIO25, GPIO26, GPIO27, GPIO32, GPIO33`
 
-### ⚠️ Broches "strapping" (à éviter sauf si on sait ce qu'on fait)
+### ⚠️ "Strapping" pins (avoid unless you know what you're doing)
 
-| GPIO | Rôle au boot                              | Risque                                  |
+| GPIO | Role at boot                              | Risk                                    |
 |------|-------------------------------------------|-----------------------------------------|
-| 0    | Mode boot (0 = flash, 1 = run)            | Si tiré à GND au boot → reste en flash mode |
-| 2    | Doit être LOW ou flottant au boot         | Tirer à HIGH empêche le démarrage       |
-| 5    | Doit être HIGH au boot                    | Tirer à LOW perturbe le boot            |
-| 12   | Sélection tension flash (0 = 3.3 V, 1 = 1.8 V) | HIGH au boot peut bricker la flash    |
-| 15   | Active log debug au boot                  | LOW au boot supprime les logs           |
+| 0    | Boot mode (0 = flash, 1 = run)            | If pulled to GND at boot → stays in flash mode |
+| 2    | Must be LOW or floating at boot           | Pulling HIGH prevents startup           |
+| 5    | Must be HIGH at boot                      | Pulling LOW disrupts boot               |
+| 12   | Flash voltage selection (0 = 3.3 V, 1 = 1.8 V) | HIGH at boot can brick the flash     |
+| 15   | Enables debug log at boot                 | LOW at boot suppresses the logs         |
 
-> Règle : pour le DRV8825 et un relais, **éviter ces broches** — il y a 15 GPIO sûrs disponibles.
+> Rule: for the DRV8825 and a relay, **avoid these pins** — there are 15 safe GPIO available.
 
-### ⛔ Broches **input only** (pas de sortie possible)
+### ⛔ **input only** pins (no output possible)
 
-`GPIO34, GPIO35, GPIO36 (VP), GPIO39 (VN)` — utilisables seulement en INPUT, pas de pull-up/pull-down internes. Idéales pour des entrées analogiques ou capteurs.
+`GPIO34, GPIO35, GPIO36 (VP), GPIO39 (VN)` — usable only as INPUT, no internal pull-up/pull-down. Ideal for analog inputs or sensors.
 
-### ⛔ Broches réservées à la flash SPI interne
+### ⛔ Pins reserved for the internal SPI flash
 
-`GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11` — **ne jamais utiliser**, même si exposées sur certaines variantes. Toucher à ces broches plante la carte.
+`GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11` — **never use**, even if exposed on some variants. Touching these pins crashes the board.
 
 ### 📡 ADC1 vs ADC2
 
-- **ADC1** (`GPIO32, 33, 34, 35, 36, 39`) : utilisable n'importe quand.
-- **ADC2** (`GPIO0, 2, 4, 12, 13, 14, 15, 25, 26, 27`) : **désactivé quand le Wi-Fi est actif**. Préférer ADC1 si Wi-Fi utilisé.
+- **ADC1** (`GPIO32, 33, 34, 35, 36, 39`): usable at any time.
+- **ADC2** (`GPIO0, 2, 4, 12, 13, 14, 15, 25, 26, 27`): **disabled when Wi-Fi is active**. Prefer ADC1 if Wi-Fi is used.
 
 ---
 
-## 4. Alimentation
+## 4. Power supply
 
 | Pin       | Description                                        |
 |-----------|----------------------------------------------------|
-| **VIN / 5V** | Entrée 5 V (ou sortie quand alimenté en USB).   |
-| **3V3**   | Sortie du régulateur AMS1117 (~600 mA max).        |
-| **GND**   | Masse commune. Plusieurs broches GND sur la carte. |
-| **EN**    | Reset matériel (active LOW). Tirer à GND = reset.  |
+| **VIN / 5V** | 5 V input (or output when powered via USB).     |
+| **3V3**   | Output of the AMS1117 regulator (~600 mA max).     |
+| **GND**   | Common ground. Several GND pins on the board.      |
+| **EN**    | Hardware reset (active LOW). Pull to GND = reset.  |
 
-> ⚠️ Ne **pas** alimenter en 3.3V si on alimente déjà via USB.
-> ⚠️ Le régulateur de la DevKit est **fragile** (AMS1117) → ne pas tirer plus de ~500 mA. Pour un relais, alimenter le module relais **séparément en 5 V** (pas via 3V3).
+> ⚠️ Do **not** power via 3.3V if already powering via USB.
+> ⚠️ The DevKit's regulator is **fragile** (AMS1117) → do not draw more than ~500 mA. For a relay, power the relay module **separately from 5 V** (not via 3V3).
 
 ---
 
-## 5. Pilotage d'un module relais
+## 5. Driving a relay module
 
-### Recommandations électriques
+### Electrical recommendations
 
-- Un relais 5 V "type SRD-05VDC" tire **70 – 90 mA** sur la bobine → **ne pas alimenter via le régulateur 3V3** de l'ESP32.
-- Le module relais a une entrée IN qui se contente d'un signal logique → **3.3 V suffisent** pour la plupart des modules opto-isolés.
-- Vérifier si le module est **active LOW** (le plus courant) ou active HIGH. La majorité des modules chinois sont **active LOW** : IN=0 → relais fermé.
-- Pour isolation maximale, choisir un module **avec opto-coupleur** et alimenter VCC du module en 5 V externe, en laissant le jumper "JD-VCC / VCC" séparé.
+- A 5 V "SRD-05VDC type" relay draws **70 – 90 mA** on the coil → **do not power it via the 3V3 regulator** of the ESP32.
+- The relay module has an IN input that only needs a logic signal → **3.3 V is enough** for most opto-isolated modules.
+- Check whether the module is **active LOW** (the most common) or active HIGH. The majority of Chinese modules are **active LOW**: IN=0 → relay closed.
+- For maximum isolation, choose a module **with opto-coupler** and power the module's VCC from external 5 V, keeping the "JD-VCC / VCC" jumper separate.
 
-### Câblage proposé (1 relais)
+### Proposed wiring (1 relay)
 
 ```
-ESP32                Module relais (1 canal opto)
+ESP32                Relay module (1 opto channel)
 -----                -----------------------------
 GPIO13 ───────────── IN
-5V (VIN) ─────────── VCC          (alim bobine)
+5V (VIN) ─────────── VCC          (coil supply)
 GND ──────────────── GND
                      │
-                     ├── COM ─── (ligne commune)
-                     ├── NO  ─── (charge à commander)
-                     └── NC  ─── (non utilisé)
+                     ├── COM ─── (common line)
+                     ├── NO  ─── (load to switch)
+                     └── NC  ─── (unused)
 ```
 
-> Si le module a un jumper **JD-VCC / VCC séparable** : retirer le jumper, alimenter **JD-VCC en 5 V** et **VCC en 3.3 V** (côté logique opto). Cela isole complètement la masse de la bobine de la masse ESP32.
+> If the module has a **separable JD-VCC / VCC jumper**: remove the jumper, power **JD-VCC from 5 V** and **VCC from 3.3 V** (opto logic side). This fully isolates the coil ground from the ESP32 ground.
 
-### Code minimal
+### Minimal code
 
 ```cpp
 const uint8_t RELAY_PIN = 13;
 
 void setup() {
   pinMode(RELAY_PIN, OUTPUT);
-  digitalWrite(RELAY_PIN, HIGH);  // module active LOW : HIGH = ouvert
+  digitalWrite(RELAY_PIN, HIGH);  // active LOW module: HIGH = open
 }
 
 void loop() {
-  digitalWrite(RELAY_PIN, LOW);   // ferme
+  digitalWrite(RELAY_PIN, LOW);   // close
   delay(2000);
-  digitalWrite(RELAY_PIN, HIGH);  // ouvre
+  digitalWrite(RELAY_PIN, HIGH);  // open
   delay(2000);
 }
 ```
 
 ---
 
-## 6. Pilotage d'un DRV8825
+## 6. Driving a DRV8825
 
-> Voir `docs/driver.md` pour le détail microstepping / Vref / table MS du DRV8825.
+> See `docs/driver.md` for details on microstepping / Vref / DRV8825 MS table.
 
-### Particularités côté ESP32
+### ESP32-side specifics
 
-- Le DRV8825 fonctionne en **2.5 – 5.25 V logique** → **3.3 V de l'ESP32 suffisent**, pas besoin de level shifter.
-- Le DRV8825 supporte des fréquences STEP jusqu'à **250 kHz**. L'ESP32 peut générer ces impulsions via **LEDC (PWM matériel)** ou **MCPWM** sans charger le CPU.
-- Pour les rampes accel/décel, la lib **AccelStepper** fonctionne, mais pour des résolutions élevées + smoothness optimale, regarder **FastAccelStepper** (utilise les timers hardware ESP32, jusqu'à 200 kHz STEP sans jitter).
+- The DRV8825 operates at **2.5 – 5.25 V logic** → **the ESP32's 3.3 V is enough**, no level shifter needed.
+- The DRV8825 supports STEP frequencies up to **250 kHz**. The ESP32 can generate these pulses via **LEDC (hardware PWM)** or **MCPWM** without loading the CPU.
+- For accel/decel ramps, the **AccelStepper** library works, but for high resolutions + optimal smoothness, look at **FastAccelStepper** (uses the ESP32 hardware timers, up to 200 kHz STEP without jitter).
 
-### Câblage proposé
+### Proposed wiring
 
-| ESP32 GPIO | Pin DRV8825 | Notes                                                     |
+| ESP32 GPIO | DRV8825 Pin | Notes                                                     |
 |------------|-------------|-----------------------------------------------------------|
-| GPIO25     | STEP        | Capable de PWM hardware (LEDC) — bon choix pour STEP      |
-| GPIO26     | DIR         | Sortie standard                                           |
-| GPIO27     | ENABLE      | Active LOW. Mettre LOW pour activer le moteur             |
-| GPIO14     | MS1         | Sélection microstepping                                   |
-| GPIO12     | MS2         | ⚠️ Strapping — **éviter** ; remplacer par GPIO33          |
-| GPIO33     | MS2         | (recommandé à la place de GPIO12)                         |
-| GPIO32     | MS3         | Sélection microstepping                                   |
-| GPIO16     | RESET       | Tirer à HIGH au boot (sinon le DRV reste en reset)        |
-| GPIO17     | SLEEP       | Tirer à HIGH au boot (souvent jumper RST↔SLP sur le PCB)  |
-| GPIO34     | FAULT       | **Input only**, lire l'état (LOW = défaut)                |
-| 3V3        | VDD logique | Si broche VDD séparée — sinon ignorer (DRV8825 auto-alim) |
-| GND        | GND logique | Commun avec masse alim moteur                             |
+| GPIO25     | STEP        | Capable of hardware PWM (LEDC) — good choice for STEP     |
+| GPIO26     | DIR         | Standard output                                           |
+| GPIO27     | ENABLE      | Active LOW. Set LOW to enable the motor                   |
+| GPIO14     | MS1         | Microstepping selection                                   |
+| GPIO12     | MS2         | ⚠️ Strapping — **avoid**; replace with GPIO33            |
+| GPIO33     | MS2         | (recommended in place of GPIO12)                          |
+| GPIO32     | MS3         | Microstepping selection                                   |
+| GPIO16     | RESET       | Pull HIGH at boot (otherwise the DRV stays in reset)      |
+| GPIO17     | SLEEP       | Pull HIGH at boot (often RST↔SLP jumper on the PCB)      |
+| GPIO34     | FAULT       | **Input only**, read the state (LOW = fault)              |
+| 3V3        | VDD logic   | If a separate VDD pin — otherwise ignore (DRV8825 self-powered) |
+| GND        | GND logic   | Common with the motor supply ground                       |
 
-### Schéma simplifié
+### Simplified schematic
 
 ```
 ESP32                         DRV8825
 -----                         -------
 GPIO25 ─────────────────────── STEP
 GPIO26 ─────────────────────── DIR
-GPIO27 ─────────────────────── EN     (LOW = actif)
+GPIO27 ─────────────────────── EN     (LOW = active)
 GPIO14 ─────────────────────── MS1
 GPIO33 ─────────────────────── MS2
 GPIO32 ─────────────────────── MS3
 GPIO16 ─────────────────────── RESET  (HIGH = run)
 GPIO17 ─────────────────────── SLEEP  (HIGH = run)
 GPIO34 ─────────────────────── FAULT  (input only)
-GND ────────────────────────── GND (logique)
+GND ────────────────────────── GND (logic)
 
-Alim moteur 12–24 V ─────────── VMOT
-GND alim ───────────────────── GND   (commun ESP32)
-+ condo 100 µF entre VMOT et GND (impératif)
-NEMA17 bobines ─────────────── A1/A2/B1/B2
+Motor supply 12–24 V ────────── VMOT
+Supply GND ─────────────────── GND   (common with ESP32)
++ 100 µF cap between VMOT and GND (mandatory)
+NEMA17 coils ───────────────── A1/A2/B1/B2
 ```
 
-> Astuce : si on a peu de broches dispo, on peut **figer le microstepping en hardware** (jumpers MS1/MS2/MS3 vers 3.3V ou GND directement) et libérer 3 GPIO. Le DRV8825 n'a pas besoin de changer de mode en cours de route pour la plupart des applications.
+> Tip: if you have few pins available, you can **fix the microstepping in hardware** (jumpers MS1/MS2/MS3 to 3.3V or GND directly) and free up 3 GPIO. The DRV8825 does not need to change mode on the fly for most applications.
 
-### Code minimal (LEDC pour STEP fluide)
+### Minimal code (LEDC for smooth STEP)
 
 ```cpp
 const uint8_t STEP_PIN = 25;
@@ -211,7 +211,7 @@ const uint8_t SLP_PIN  = 17;
 
 const uint8_t LEDC_CHANNEL = 0;
 const uint8_t LEDC_RES     = 8;       // 8 bits
-const uint32_t STEP_FREQ   = 2000;    // Hz → 2000 pas/s
+const uint32_t STEP_FREQ   = 2000;    // Hz → 2000 steps/s
 
 void setup() {
   pinMode(DIR_PIN, OUTPUT);
@@ -221,58 +221,58 @@ void setup() {
 
   digitalWrite(RST_PIN, HIGH);
   digitalWrite(SLP_PIN, HIGH);
-  digitalWrite(EN_PIN,  LOW);   // active driver
+  digitalWrite(EN_PIN,  LOW);   // enable driver
   digitalWrite(DIR_PIN, HIGH);
 
   ledcSetup(LEDC_CHANNEL, STEP_FREQ, LEDC_RES);
   ledcAttachPin(STEP_PIN, LEDC_CHANNEL);
-  ledcWrite(LEDC_CHANNEL, 128); // duty 50% → train d'impulsions continu
+  ledcWrite(LEDC_CHANNEL, 128); // 50% duty → continuous pulse train
 }
 
 void loop() {
-  // Pour stopper : ledcWrite(LEDC_CHANNEL, 0);
-  // Pour changer la vitesse : ledcChangeFrequency(LEDC_CHANNEL, newHz, LEDC_RES);
+  // To stop: ledcWrite(LEDC_CHANNEL, 0);
+  // To change speed: ledcChangeFrequency(LEDC_CHANNEL, newHz, LEDC_RES);
 }
 ```
 
 ---
 
-## 7. Proposition complète : relais + DRV8825 sur la même ESP32
+## 7. Complete proposal: relay + DRV8825 on the same ESP32
 
-Allocation cohérente, en évitant les broches strapping et input-only :
+Consistent allocation, avoiding strapping and input-only pins:
 
-| Fonction        | GPIO       | Notes                                  |
+| Function        | GPIO       | Notes                                  |
 |-----------------|------------|----------------------------------------|
-| Relais IN       | **GPIO13** | Sortie standard, pas strapping         |
-| DRV8825 STEP    | **GPIO25** | DAC1 mais aussi PWM/LEDC — OK ici      |
-| DRV8825 DIR     | **GPIO26** | DAC2 mais aussi GPIO simple            |
+| Relay IN        | **GPIO13** | Standard output, not strapping         |
+| DRV8825 STEP    | **GPIO25** | DAC1 but also PWM/LEDC — OK here        |
+| DRV8825 DIR     | **GPIO26** | DAC2 but also plain GPIO               |
 | DRV8825 EN      | **GPIO27** | OK                                     |
 | DRV8825 MS1     | **GPIO14** | OK                                     |
-| DRV8825 MS2     | **GPIO33** | OK (ADC1 dispo si besoin)              |
+| DRV8825 MS2     | **GPIO33** | OK (ADC1 available if needed)          |
 | DRV8825 MS3     | **GPIO32** | OK                                     |
 | DRV8825 RESET   | **GPIO16** | OK                                     |
 | DRV8825 SLEEP   | **GPIO17** | OK                                     |
-| DRV8825 FAULT   | **GPIO34** | Input only (parfait pour lecture)      |
-| (libre — capteur ADC) | GPIO35, GPIO36, GPIO39 | Input only, ADC1   |
-| (libre — I²C OLED)    | GPIO21 (SDA) / GPIO22 (SCL) | Bus I²C par défaut |
-| (libre — UART)        | GPIO16/17 → si pas utilisés en RST/SLP, sinon UART2 |
+| DRV8825 FAULT   | **GPIO34** | Input only (perfect for reading)       |
+| (free — ADC sensor) | GPIO35, GPIO36, GPIO39 | Input only, ADC1   |
+| (free — I²C OLED)    | GPIO21 (SDA) / GPIO22 (SCL) | Default I²C bus |
+| (free — UART)        | GPIO16/17 → if not used as RST/SLP, otherwise UART2 |
 
-> Si on veut aussi un écran I²C ou un capteur, GPIO21/22 restent dispos sans toucher à ce schéma.
-> Si on veut figer les microsteps en hardware (jumpers sur le PCB du DRV8825) : on libère **GPIO14, GPIO33, GPIO32** pour autre chose (boutons, encodeur, fins de course).
+> If you also want an I²C display or a sensor, GPIO21/22 remain available without touching this scheme.
+> If you want to fix the microsteps in hardware (jumpers on the DRV8825 PCB): you free up **GPIO14, GPIO33, GPIO32** for something else (buttons, encoder, limit switches).
 
-### Note alimentation
+### Power supply note
 
-- ESP32 et DRV8825 partagent **GND**.
-- VMOT du DRV8825 est alimenté **séparément** (12–24 V) — **pas via le 5 V de l'ESP32**.
-- La bobine du relais est alimentée par le 5 V (VIN) de l'ESP32 si l'USB fournit assez de courant, sinon **alim 5 V externe** dédiée pour le relais.
-- **Toujours connecter les masses ensemble** (ESP32 GND, alim moteur GND, alim relais GND).
+- ESP32 and DRV8825 share **GND**.
+- The DRV8825's VMOT is powered **separately** (12–24 V) — **not via the ESP32's 5 V**.
+- The relay coil is powered by the ESP32's 5 V (VIN) if the USB provides enough current, otherwise a dedicated **external 5 V supply** for the relay.
+- **Always connect the grounds together** (ESP32 GND, motor supply GND, relay supply GND).
 
 ---
 
-## 8. Pièges fréquents
+## 8. Common pitfalls
 
-- **Boot bloqué** : un capteur ou un relais qui tire GPIO0, 2, 12 ou 15 dans un état contraire au boot. Mettre une résistance série (1 kΩ) ou changer de broche.
-- **Flash corrompue** : avoir touché à GPIO6–11. Reflasher le firmware sera nécessaire si la flash est endommagée.
-- **Reset au démarrage du moteur** : pic de courant qui fait chuter le 3.3V. Mettre un condensateur 470 µF près du DRV8825 ET un 10 µF près de l'ESP32. Idéalement, alimenter l'ESP32 par une source 5V séparée du moteur.
-- **Wi-Fi qui plante quand on lit ADC** : la lecture est sur ADC2. Migrer sur ADC1 (GPIO32–39).
-- **Moteur "vibre" sans tourner** : une des bobines est mal câblée — vérifier l'appairage A1/A2 et B1/B2 avec un ohmmètre (les deux fils d'une même bobine ont une résistance de quelques ohms entre eux).
+- **Stuck boot**: a sensor or a relay that pulls GPIO0, 2, 12 or 15 into a state contrary to boot. Add a series resistor (1 kΩ) or change pin.
+- **Corrupted flash**: having touched GPIO6–11. Reflashing the firmware will be necessary if the flash is damaged.
+- **Reset when the motor starts**: a current spike that drops the 3.3V. Add a 470 µF capacitor near the DRV8825 AND a 10 µF near the ESP32. Ideally, power the ESP32 from a 5V source separate from the motor.
+- **Wi-Fi crashes when reading ADC**: the reading is on ADC2. Migrate to ADC1 (GPIO32–39).
+- **Motor "vibrates" without turning**: one of the coils is miswired — check the A1/A2 and B1/B2 pairing with an ohmmeter (the two wires of the same coil have a resistance of a few ohms between them).

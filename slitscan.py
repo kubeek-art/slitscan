@@ -61,14 +61,14 @@ def create_slitscan(input_dir, output_dir=None, mode="vertical", start_frame=0, 
             slice_pos = w // 2
         if slice_end is None:
             slice_end = slice_pos
-        # Image finale dimensions: height remains same, width depends on number of files, slice size and iterations
+        # Final image dimensions: height remains same, width depends on number of files, slice size and iterations
         result = np.zeros((h, len(selected_files) * slice_size * iterations, 3), dtype=np.uint8)
     else: # horizontal
         if slice_pos is None:
             slice_pos = h // 2
         if slice_end is None:
             slice_end = slice_pos
-        # Image finale dimensions: width remains same, height depends on number of files, slice size and iterations
+        # Final image dimensions: width remains same, height depends on number of files, slice size and iterations
         result = np.zeros((len(selected_files) * slice_size * iterations, w, 3), dtype=np.uint8)
 
     # Process files

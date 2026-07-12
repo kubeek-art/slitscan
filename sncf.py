@@ -1,19 +1,19 @@
 """
-Collecte et visualisation des trains passant sur la voie ferrée de Saint-Nolff.
+Collection and visualization of the trains passing on the Saint-Nolff railway.
 
-Saint-Nolff n'a pas de gare, mais est situé sur la ligne Quimper↔Rennes/Nantes,
-entre Vannes (à l'ouest) et Questembert/Redon (à l'est).
+Saint-Nolff has no station, but sits on the Quimper<->Rennes/Nantes line,
+between Vannes (to the west) and Questembert/Redon (to the east).
 
-Détection : un train passe par Saint-Nolff s'il comporte au moins un arrêt
-à l'ouest ET au moins un arrêt à l'est dans le tableau kilométrique du corridor.
-Cela capture les trains directs qui sautent Questembert (ex. TGV Vannes→Redon).
+Detection: a train passes through Saint-Nolff if it has at least one stop
+to the west AND at least one stop to the east in the corridor's kilometric
+table. This captures direct trains that skip Questembert (e.g. TGV Vannes->Redon).
 
-Estimation du temps de passage : interpolation linéaire kilométrique entre les deux
-arrêts réels les plus proches de chaque côté de Saint-Nolff dans le VJ.
+Pass-through time estimate: linear kilometric interpolation between the two
+nearest actual stops on each side of Saint-Nolff in the VJ.
 
-Gares interrogées : Vannes, Questembert, Lorient, Redon, Rennes.
+Stations queried: Vannes, Questembert, Lorient, Redon, Rennes.
 
-Météo : Open-Meteo (gratuit, sans clé API), données horaires agrégées par demi-journée.
+Weather: Open-Meteo (free, no API key), hourly data aggregated by half-day.
 """
 
 import json
@@ -36,22 +36,22 @@ from dotenv import load_dotenv
 BASE_URL = "https://api.sncf.com/v1/coverage/sncf"
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 
-# Coordonnées de Saint-Nolff
+# Saint-Nolff coordinates
 SAINT_NOLFF_LAT = 47.69
 SAINT_NOLFF_LON = -2.62
 
 # ---------------------------------------------------------------------------
-# Tableau kilométrique du corridor (distance cumulée depuis Quimper, en km)
-# Saint-Nolff se situe à km 106, entre Vannes (97) et Questembert (120).
-# Les deux branches après Redon (→ Rennes et → Nantes) sont codées à > 145
-# pour qu'elles soient reconnues comme "est de Saint-Nolff".
+# Corridor kilometric table (cumulative distance from Quimper, in km)
+# Saint-Nolff sits at km 106, between Vannes (97) and Questembert (120).
+# The two branches after Redon (-> Rennes and -> Nantes) are coded at > 145
+# so they are recognized as "east of Saint-Nolff".
 # ---------------------------------------------------------------------------
 SAINT_NOLFF_KM = 106
 
-# Clé = fragment de nom de gare en minuscules (correspondance partielle)
-# Valeur = position kilométrique sur le corridor
+# Key = lowercase station-name fragment (partial match)
+# Value = kilometric position on the corridor
 STATION_KM: dict[str, int] = {
-    # ── Ouest de Saint-Nolff ────────────────────────────────────────────
+    # ── West of Saint-Nolff ─────────────────────────────────────────────
     "quimper":        0,
     "rosporden":     14,
     "bannalec":      21,
@@ -65,17 +65,17 @@ STATION_KM: dict[str, int] = {
     "auray":         80,
     "sainte-anne":   85,   # Sainte-Anne-d'Auray
     "vannes":        97,
-    # ── Est de Saint-Nolff ──────────────────────────────────────────────
+    # ── East of Saint-Nolff ─────────────────────────────────────────────
     "questembert":  120,
     "malansac":     131,
     "redon":        145,
-    # Branche → Rennes (via Messac)
+    # Branch -> Rennes (via Messac)
     "beslé":        155,
     "fougeray":     163,
     "messac":       175,
     "bruz":         189,
     "rennes":       199,
-    # Branche → Nantes (via Savenay)
+    # Branch -> Nantes (via Savenay)
     "sévérac":      152,
     "saint-gildas": 158,
     "drefféac":     164,
@@ -85,19 +85,19 @@ STATION_KM: dict[str, int] = {
     "nantes":       206,
 }
 
-# Gares à interroger pour capturer tous les VJ du corridor
+# Stations to query to capture all corridor VJs
 ANCHOR_STATIONS: dict[str, str] = {
-    "Lorient":     "stop_area:SNCF:87476002",  # ouest lointain
-    "Vannes":      "stop_area:SNCF:87476606",  # ouest principal
-    "Questembert": "stop_area:SNCF:87476671",  # est proche
-    "Redon":       "stop_area:SNCF:87471300",  # est (capte les trains sans arrêt à Questembert)
-    "Rennes":      "stop_area:SNCF:87471003",  # est lointain
+    "Lorient":     "stop_area:SNCF:87476002",  # far west
+    "Vannes":      "stop_area:SNCF:87476606",  # main west
+    "Questembert": "stop_area:SNCF:87476671",  # near east
+    "Redon":       "stop_area:SNCF:87471300",  # east (captures trains that don't stop at Questembert)
+    "Rennes":      "stop_area:SNCF:87471003",  # far east
 }
 
 CACHE_DIR = Path("cache")
 CACHE_DIR.mkdir(exist_ok=True)
 
-# Demi-journées : (label, heure_debut_incluse, heure_fin_exclue, couleur)
+# Half-days: (label, start_hour_inclusive, end_hour_exclusive, color)
 PERIODS = [
     ("Nuit",       0,   6,  "#1a1a6e"),
     ("Matin",      6,  12,  "#f4a836"),
@@ -107,29 +107,29 @@ PERIODS = [
 
 DAYS_FR = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
 
-# Codes météo WMO → (description courte, emoji terminal, symbole matplotlib BMP)
-# Les emojis (plan > U+FFFF) ne sont pas rendus par DejaVu Sans dans matplotlib ;
-# on utilise donc des symboles Unicode du plan de base pour la visualisation.
+# WMO weather codes -> (short description, terminal emoji, matplotlib BMP symbol)
+# Emojis (plane > U+FFFF) are not rendered by DejaVu Sans in matplotlib;
+# so we use Basic Multilingual Plane Unicode symbols for the visualization.
 WMO_CODES: dict[int, tuple[str, str, str]] = {
-    0:  ("Dégagé",        "☀",  "☀"),   # U+2600 — dans DejaVu
+    0:  ("Dégagé",        "☀",  "☀"),   # U+2600 — in DejaVu
     1:  ("Peu nuageux",   "🌤", "☀~"),
     2:  ("Nuageux",       "⛅", "~☁"),
-    3:  ("Couvert",       "☁",  "☁"),   # U+2601 — dans DejaVu
+    3:  ("Couvert",       "☁",  "☁"),   # U+2601 — in DejaVu
     45: ("Brouillard",    "🌫", "≋"),    # U+224B
     48: ("Brouillard",    "🌫", "≋"),
-    51: ("Bruine",        "🌦", "☔"),   # U+2614 — dans DejaVu
+    51: ("Bruine",        "🌦", "☔"),   # U+2614 — in DejaVu
     53: ("Bruine mod.",   "🌦", "☔"),
     55: ("Bruine dense",  "🌧", "☔+"),
     61: ("Pluie légère",  "🌧", "☔"),
     63: ("Pluie mod.",    "🌧", "☔☔"),
     65: ("Pluie forte",   "🌧", "☔☔+"),
-    71: ("Neige légère",  "❄",  "❄"),   # U+2744 — dans DejaVu
+    71: ("Neige légère",  "❄",  "❄"),   # U+2744 — in DejaVu
     73: ("Neige mod.",    "❄",  "❄❄"),
     75: ("Neige forte",   "❄",  "❄❄+"),
     77: ("Grains neige",  "❄",  "❄~"),
     80: ("Averses",       "🌦", "☔~"),
     81: ("Averses mod.",  "🌧", "☔☔"),
-    82: ("Averses fort.", "⛈", "⚡☔"),  # U+26A1 — dans DejaVu
+    82: ("Averses fort.", "⛈", "⚡☔"),  # U+26A1 — in DejaVu
     85: ("Averses neige", "❄",  "❄☔"),
     86: ("Averses neige", "❄",  "❄☔+"),
     95: ("Orage",         "⛈", "⚡"),
@@ -149,14 +149,14 @@ def api_get(path: str, api_key: str, params: dict | None = None, retries: int = 
             r = requests.get(url, auth=(api_key, ""), params=params, timeout=30)
             if r.status_code == 429:
                 wait = 10 * (attempt + 1)
-                print(f"  Rate limit, attente {wait}s…", flush=True)
+                print(f"  Rate limit, waiting {wait}s…", flush=True)
                 time.sleep(wait)
                 continue
             r.raise_for_status()
             return r.json()
         except requests.RequestException as e:
             if attempt == retries - 1:
-                print(f"  Erreur API ({url}): {e}")
+                print(f"  API error ({url}): {e}")
                 return {}
             time.sleep(2)
     return {}
@@ -173,13 +173,13 @@ def cached_get(cache_key: str, path: str, api_key: str, params: dict | None = No
 
 
 # ---------------------------------------------------------------------------
-# Météo — Open-Meteo
+# Weather — Open-Meteo
 # ---------------------------------------------------------------------------
 
 def collect_weather(start_date: datetime, end_date: datetime) -> dict[str, dict[str, dict]]:
     """
-    Retourne la météo par demi-journée pour chaque jour de la semaine.
-    Structure : { "2026-04-06": { "Matin": {"temp": 12.3, "precip": 0.0, "wmo": 1, ...}, ... } }
+    Return the weather per half-day for each day of the week.
+    Structure: { "2026-04-06": { "Matin": {"temp": 12.3, "precip": 0.0, "wmo": 1, ...}, ... } }
     """
     cache_key = f"meteo_{start_date.strftime('%Y%m%d')}_{end_date.strftime('%Y%m%d')}"
     cache_file = CACHE_DIR / f"{cache_key}.json"
@@ -187,7 +187,7 @@ def collect_weather(start_date: datetime, end_date: datetime) -> dict[str, dict[
     if cache_file.exists():
         return json.loads(cache_file.read_text())
 
-    print("Collecte météo Open-Meteo…", flush=True)
+    print("Collecting Open-Meteo weather…", flush=True)
     params = {
         "latitude": SAINT_NOLFF_LAT,
         "longitude": SAINT_NOLFF_LON,
@@ -201,7 +201,7 @@ def collect_weather(start_date: datetime, end_date: datetime) -> dict[str, dict[
         r.raise_for_status()
         raw = r.json()
     except requests.RequestException as e:
-        print(f"  Erreur météo : {e}")
+        print(f"  Weather error: {e}")
         return {}
 
     hourly = raw.get("hourly", {})
@@ -211,7 +211,7 @@ def collect_weather(start_date: datetime, end_date: datetime) -> dict[str, dict[
     wmocodes = hourly.get("weathercode", [])
     winds = hourly.get("windspeed_10m", [])
 
-    # Agrégation par demi-journée
+    # Aggregate by half-day
     result: dict[str, dict[str, dict]] = {}
     for i, t_str in enumerate(times):
         dt = datetime.fromisoformat(t_str)
@@ -227,7 +227,7 @@ def collect_weather(start_date: datetime, end_date: datetime) -> dict[str, dict[
         result[date_str][period_label]["wmocodes"].append(wmocodes[i] if i < len(wmocodes) else None)
         result[date_str][period_label]["winds"].append(winds[i] if i < len(winds) else None)
 
-    # Calcul des agrégats
+    # Compute aggregates
     aggregated: dict[str, dict[str, dict]] = {}
     for date_str, periods in result.items():
         aggregated[date_str] = {}
@@ -236,7 +236,7 @@ def collect_weather(start_date: datetime, end_date: datetime) -> dict[str, dict[
             valid_precips = [v for v in vals["precips"] if v is not None]
             valid_wmocodes = [v for v in vals["wmocodes"] if v is not None]
             valid_winds = [v for v in vals["winds"] if v is not None]
-            # Code WMO dominant = le plus sévère (max)
+            # Dominant WMO code = the most severe (max)
             dominant_wmo = max(valid_wmocodes) if valid_wmocodes else 0
             aggregated[date_str][period_label] = {
                 "temp_avg": round(sum(valid_temps) / len(valid_temps), 1) if valid_temps else None,
@@ -259,14 +259,14 @@ def collect_weather(start_date: datetime, end_date: datetime) -> dict[str, dict[
 # ---------------------------------------------------------------------------
 
 def hhmmss_to_minutes(t: str) -> int:
-    """Convertit 'HHMMSS' ou 'HH:MM:SS' en minutes depuis minuit."""
+    """Convert 'HHMMSS' or 'HH:MM:SS' to minutes since midnight."""
     t = t.replace(":", "")
     h, m = int(t[:2]), int(t[2:4])
     return h * 60 + m
 
 
 def get_period(minutes: int) -> tuple[str, str]:
-    """Retourne le label et la couleur de la demi-journée pour un temps en minutes."""
+    """Return the label and color of the half-day for a time given in minutes."""
     hour = (minutes % 1440) // 60
     for label, h_start, h_end, color in PERIODS:
         if h_start <= hour < h_end:
@@ -275,7 +275,7 @@ def get_period(minutes: int) -> tuple[str, str]:
 
 
 def parse_train_type(physical_mode: str, vj_id: str) -> str:
-    """Normalise le type de train depuis physical_mode et le code rt_piv."""
+    """Normalize the train type from physical_mode and the rt_piv code."""
     pm = physical_mode.lower()
     if "ter" in pm or "intercit" in pm:
         return "TER"
@@ -285,7 +285,7 @@ def parse_train_type(physical_mode: str, vj_id: str) -> str:
         return "Car"
     if "transilien" in pm:
         return "Transilien"
-    # Fallback sur le code rt_piv dans le vj_id
+    # Fall back on the rt_piv code in the vj_id
     vj_lower = vj_id.lower()
     if "longdistance" in vj_lower:
         return "TGV"
@@ -297,11 +297,11 @@ def parse_train_type(physical_mode: str, vj_id: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Collecte des trains
+# Train collection
 # ---------------------------------------------------------------------------
 
 def get_vehicle_journey_stops(vj_id: str, api_key: str) -> list[dict]:
-    """Retourne la liste des stop_times d'un vehicle_journey."""
+    """Return the list of stop_times for a vehicle_journey."""
     safe_id = vj_id.replace(":", "_").replace("/", "_")
     data = cached_get(f"vj_{safe_id}", f"vehicle_journeys/{vj_id}", api_key)
     vjs = data.get("vehicle_journeys", [])
@@ -311,7 +311,7 @@ def get_vehicle_journey_stops(vj_id: str, api_key: str) -> list[dict]:
 
 
 def get_station_km(stop_name: str) -> int | None:
-    """Retourne la position km du corridor pour un nom de gare, ou None si inconnue."""
+    """Return the corridor km position for a station name, or None if unknown."""
     name = stop_name.lower()
     for key, km in STATION_KM.items():
         if key in name:
@@ -321,16 +321,16 @@ def get_station_km(stop_name: str) -> int | None:
 
 def estimate_saint_nolff(stop_times: list[dict]) -> tuple[int, str] | None:
     """
-    Détermine si un train passe par Saint-Nolff et estime l'heure de passage.
+    Determine whether a train passes through Saint-Nolff and estimate its pass-through time.
 
-    Retourne (minutes_depuis_minuit, sens) ou None si le train ne passe pas.
-    sens = "est" (Vannes→Redon/Rennes) ou "ouest" (Redon/Rennes→Vannes).
+    Returns (minutes_since_midnight, direction) or None if the train does not pass.
+    direction = "est" (Vannes->Redon/Rennes) or "ouest" (Redon/Rennes->Vannes).
 
-    Algorithme :
-      1. Classer chaque arrêt selon sa position km sur le corridor.
-      2. Vérifier qu'il y a des arrêts des deux côtés de Saint-Nolff (km 106).
-      3. Déterminer le sens (l'arrêt ouest précède-t-il l'arrêt est dans le VJ ?).
-      4. Interpoler le temps entre l'arrêt adjacent à l'ouest et celui à l'est.
+    Algorithm:
+      1. Classify each stop by its km position on the corridor.
+      2. Check that there are stops on both sides of Saint-Nolff (km 106).
+      3. Determine the direction (does the west stop precede the east stop in the VJ?).
+      4. Interpolate the time between the stop adjacent to the west and the one to the east.
     """
     # (journey_index, km, stop_time_dict)
     west: list[tuple[int, int, dict]] = []
@@ -347,17 +347,17 @@ def estimate_saint_nolff(stop_times: list[dict]) -> tuple[int, str] | None:
             east.append((j_idx, km, st))
 
     if not west or not east:
-        return None  # Le train ne traverse pas le corridor
+        return None  # The train does not cross the corridor
 
-    # Sens du train : si le premier arrêt ouest (dans le VJ) précède le premier est → vers l'est
+    # Train direction: if the first west stop (in the VJ) precedes the first east -> eastbound
     first_west_jidx = min(w[0] for w in west)
     first_east_jidx = min(e[0] for e in east)
     going_east = first_west_jidx < first_east_jidx
 
     if going_east:
-        # Arrêt le plus proche à l'ouest (km max < SAINT_NOLFF_KM)
+        # Nearest stop to the west (max km < SAINT_NOLFF_KM)
         adj_west = max(west, key=lambda x: x[1])
-        # Arrêt le plus proche à l'est (km min > SAINT_NOLFF_KM)
+        # Nearest stop to the east (min km > SAINT_NOLFF_KM)
         adj_east = min(east, key=lambda x: x[1])
         _, km_w, st_w = adj_west
         _, km_e, st_e = adj_east
@@ -365,7 +365,7 @@ def estimate_saint_nolff(stop_times: list[dict]) -> tuple[int, str] | None:
         t_arr = st_e.get("arrival_time") or st_e.get("departure_time")
         direction = "est"
     else:
-        # Sens ouest : arrêt le plus proche à l'est (km min) part en premier
+        # Westbound: the nearest stop to the east (min km) departs first
         adj_east = min(east, key=lambda x: x[1])
         adj_west = max(west, key=lambda x: x[1])
         _, km_w, st_w = adj_west
@@ -380,9 +380,9 @@ def estimate_saint_nolff(stop_times: list[dict]) -> tuple[int, str] | None:
     m_dep = hhmmss_to_minutes(t_dep)
     m_arr = hhmmss_to_minutes(t_arr)
     if m_arr < m_dep:
-        m_arr += 1440  # passage minuit
+        m_arr += 1440  # midnight crossing
 
-    # Fraction kilométrique de Saint-Nolff entre les deux arrêts adjacents
+    # Kilometric fraction of Saint-Nolff between the two adjacent stops
     fraction = (SAINT_NOLFF_KM - km_w) / (km_e - km_w)
     sn_min = m_dep + int(fraction * (m_arr - m_dep))
 
@@ -391,11 +391,11 @@ def estimate_saint_nolff(stop_times: list[dict]) -> tuple[int, str] | None:
 
 def collect_day_trains(day: datetime, api_key: str) -> list[dict]:
     """
-    Collecte tous les trains passant à Saint-Nolff pour un jour donné.
+    Collect all trains passing through Saint-Nolff for a given day.
 
-    Interroge toutes les gares-ancres (ANCHOR_STATIONS) des deux côtés du corridor.
-    Un train est retenu si son VJ comporte des arrêts de chaque côté de Saint-Nolff
-    dans le tableau kilométrique, qu'il s'arrête ou non à Questembert.
+    Queries all anchor stations (ANCHOR_STATIONS) on both sides of the corridor.
+    A train is kept if its VJ has stops on each side of Saint-Nolff in the
+    kilometric table, whether or not it stops at Questembert.
     """
     trains = []
     seen_vj_ids: set[str] = set()
@@ -406,7 +406,7 @@ def collect_day_trains(day: datetime, api_key: str) -> list[dict]:
 
     for stop_label, stop_id in ANCHOR_STATIONS.items():
         cache_key = f"dep_{stop_label}_{safe_day}"
-        print(f"  Collecte départs {stop_label} {safe_day}…", flush=True)
+        print(f"  Collecting departures {stop_label} {safe_day}…", flush=True)
         data = cached_get(
             cache_key,
             f"stop_areas/{stop_id}/departures",
@@ -435,7 +435,7 @@ def collect_day_trains(day: datetime, api_key: str) -> list[dict]:
 
             result = estimate_saint_nolff(stop_times)
             if result is None:
-                continue  # Ne passe pas par le corridor de Saint-Nolff
+                continue  # Does not pass through the Saint-Nolff corridor
 
             seen_vj_ids.add(vj_id)
             sn_minutes, train_direction = result
@@ -462,25 +462,25 @@ def collect_day_trains(day: datetime, api_key: str) -> list[dict]:
 
 
 def collect_week_trains(start_date: datetime, api_key: str) -> list[dict]:
-    """Collecte les trains pour 7 jours consécutifs."""
+    """Collect trains for 7 consecutive days."""
     all_trains = []
     for i in range(7):
         day = start_date + timedelta(days=i)
-        print(f"Jour {i+1}/7 : {day.strftime('%A %d/%m/%Y')}", flush=True)
+        print(f"Day {i+1}/7: {day.strftime('%A %d/%m/%Y')}", flush=True)
         trains = collect_day_trains(day, api_key)
-        print(f"  → {len(trains)} trains trouvés", flush=True)
+        print(f"  -> {len(trains)} trains found", flush=True)
         all_trains.extend(trains)
     return all_trains
 
 
 # ---------------------------------------------------------------------------
-# Résumé textuel
+# Text summary
 # ---------------------------------------------------------------------------
 
 def save_json(all_trains: list[dict], start_date: datetime, weather: dict):
     """
-    Sauvegarde les résultats complets en JSON structuré par jour et demi-journée.
-    Fichier : saint_nolff_<YYYYMMDD>.json
+    Save the full results as JSON structured by day and half-day.
+    File: saint_nolff_<YYYYMMDD>.json
     """
     by_day: list[dict] = []
 
@@ -551,11 +551,11 @@ def save_json(all_trains: list[dict], start_date: datetime, weather: dict):
 
     filename = f"saint_nolff_{start_date.strftime('%Y%m%d')}.json"
     Path(filename).write_text(json.dumps(output, ensure_ascii=False, indent=2))
-    print(f"Résultats JSON sauvegardés : {filename}")
+    print(f"JSON results saved: {filename}")
 
 
 def build_text_summary(all_trains: list[dict], start_date: datetime, weather: dict):
-    """Affiche un résumé textuel classé par jour et demi-journée, avec météo."""
+    """Print a text summary sorted by day and half-day, with weather."""
     print("\n" + "=" * 80)
     print("RÉSUMÉ : Trains passant sur la voie ferrée de Saint-Nolff")
     print(f"Semaine du {start_date.strftime('%d/%m/%Y')} au {(start_date + timedelta(days=6)).strftime('%d/%m/%Y')}")
@@ -589,7 +589,7 @@ def build_text_summary(all_trains: list[dict], start_date: datetime, weather: di
             )
             count = len(trains_in_period)
 
-            # Météo de la demi-journée
+            # Half-day weather
             w = day_weather.get(label, {})
             if w:
                 meteo_str = (
@@ -624,7 +624,7 @@ def build_text_summary(all_trains: list[dict], start_date: datetime, weather: di
 
 
 # ---------------------------------------------------------------------------
-# Visualisation slitscan
+# Slitscan visualization
 # ---------------------------------------------------------------------------
 
 def build_slitscan_image(
@@ -634,15 +634,15 @@ def build_slitscan_image(
     output_path: str = "slitscan_saint_nolff.png",
 ):
     """
-    Génère une image slitscan avec bande météo par demi-journée :
-      - Axe X : heure de la journée (0h → 24h)
-      - Axe Y : 7 jours (lundi en haut)
-      - Chaque passage : trait vertical (orange = est, cyan = ouest)
-      - Bande météo sous chaque jour
+    Generate a slitscan image with a weather strip per half-day:
+      - X axis: time of day (0h -> 24h)
+      - Y axis: 7 days (Monday at the top)
+      - Each pass: vertical line (orange = east, cyan = west)
+      - Weather strip under each day
     """
     IMAGE_WIDTH = 2400
-    TRAIN_ROW_H = 80      # hauteur bande trains
-    WEATHER_ROW_H = 28    # hauteur bande météo
+    TRAIN_ROW_H = 80      # train strip height
+    WEATHER_ROW_H = 28    # weather strip height
     DAY_ROW_H = TRAIN_ROW_H + WEATHER_ROW_H
     PADDING_TOP = 70
     PADDING_BOTTOM = 160
@@ -659,10 +659,10 @@ def build_slitscan_image(
     minutes_total = 1440
 
     def y_frac(px: float) -> float:
-        """Convertit une position en pixels (depuis le haut) en fraction Y matplotlib."""
+        """Convert a pixel position (from the top) into a matplotlib Y fraction."""
         return 1 - px / total_height
 
-    # ── Fond demi-journées ─────────────────────────────────────────────────
+    # ── Half-day background ─────────────────────────────────────────────────
     for day_idx in range(n_days):
         y_train_top = PADDING_TOP + day_idx * DAY_ROW_H
         y_train_bot = y_train_top + TRAIN_ROW_H
@@ -681,7 +681,7 @@ def build_slitscan_image(
             )
             fig.add_artist(rect)
 
-    # ── Traits de trains ───────────────────────────────────────────────────
+    # ── Train lines ─────────────────────────────────────────────────────────
     for train in all_trains:
         date_obj = datetime.fromisoformat(train["date"]).date()
         day_idx = (date_obj - start_date.date()).days
@@ -703,7 +703,7 @@ def build_slitscan_image(
             transform=fig.transFigure,
         )
 
-    # ── Bandes météo ───────────────────────────────────────────────────────
+    # ── Weather strips ──────────────────────────────────────────────────────
     for day_idx in range(n_days):
         day = start_date + timedelta(days=day_idx)
         date_str = day.date().isoformat()
@@ -716,7 +716,7 @@ def build_slitscan_image(
             x1 = h_end * 60 / minutes_total
             x_mid = (x0 + x1) / 2
 
-            # Fond coloré léger
+            # Light colored background
             rect = mpatches.FancyBboxPatch(
                 (x0, y_frac(y_weather_top + WEATHER_ROW_H)),
                 x1 - x0,
@@ -734,7 +734,7 @@ def build_slitscan_image(
                 temp_str = f"{w.get('temp_min','?')}-{w.get('temp_max','?')}°C"
                 precip_str = f"P:{w.get('precip_total','?')}mm"
                 wind_str = f"V:{w.get('wind_avg','?')}"
-                # Toujours recalculer depuis wmo_code pour éviter les emojis du cache
+                # Always recompute from wmo_code to avoid cached emojis
                 icon = WMO_CODES.get(w.get("wmo_code", 0), ("", "", "?"))[2]
                 label_text = f"{icon} {temp_str}  {precip_str}  {wind_str}"
             else:
@@ -747,13 +747,13 @@ def build_slitscan_image(
                 transform=fig.transFigure,
             )
 
-    # ── Séparateurs horizontaux ─────────────────────────────────────────────
+    # ── Horizontal separators ───────────────────────────────────────────────
     for day_idx in range(n_days + 1):
         y_px = PADDING_TOP + day_idx * DAY_ROW_H
         ax.plot([0, 1], [y_frac(y_px), y_frac(y_px)],
                 color="white", alpha=0.15, linewidth=0.5, transform=fig.transFigure)
 
-    # ── Grille horaire verticale ────────────────────────────────────────────
+    # ── Vertical hour grid ──────────────────────────────────────────────────
     grid_top = y_frac(PADDING_TOP)
     grid_bot = y_frac(PADDING_TOP + n_days * DAY_ROW_H)
     for h in range(0, 25, 2):
@@ -761,7 +761,7 @@ def build_slitscan_image(
         ax.plot([x, x], [grid_bot, grid_top],
                 color="white", alpha=0.07, linewidth=0.5, transform=fig.transFigure)
 
-    # ── Étiquettes des heures ──────────────────────────────────────────────
+    # ── Hour labels ─────────────────────────────────────────────────────────
     y_hour_label = y_frac(PADDING_TOP + n_days * DAY_ROW_H + 16)
     for h in range(0, 25, 2):
         x = h / 24
@@ -769,7 +769,7 @@ def build_slitscan_image(
                 color="white", fontsize=7.5, ha="center", va="top",
                 transform=fig.transFigure)
 
-    # ── Étiquettes des jours ───────────────────────────────────────────────
+    # ── Day labels ──────────────────────────────────────────────────────────
     for day_idx in range(n_days):
         day = start_date + timedelta(days=day_idx)
         day_name = DAYS_FR[day.weekday()]
@@ -781,7 +781,7 @@ def build_slitscan_image(
             transform=fig.transFigure,
         )
 
-    # ── Labels demi-journées ───────────────────────────────────────────────
+    # ── Half-day labels ─────────────────────────────────────────────────────
     y_period_label = y_frac(PADDING_TOP + n_days * DAY_ROW_H + 55)
     for label, h_start, h_end, color in PERIODS:
         x_mid = (h_start + h_end) / 2 / 24
@@ -789,7 +789,7 @@ def build_slitscan_image(
                 color=color, fontsize=9, ha="center", va="top", fontweight="bold",
                 transform=fig.transFigure)
 
-    # ── Titre ──────────────────────────────────────────────────────────────
+    # ── Title ───────────────────────────────────────────────────────────────
     ax.text(
         0.5, y_frac(12),
         f"Trains passant sur la voie ferrée de Saint-Nolff\n"
@@ -798,7 +798,7 @@ def build_slitscan_image(
         transform=fig.transFigure,
     )
 
-    # ── Légende direction ──────────────────────────────────────────────────
+    # ── Direction legend ────────────────────────────────────────────────────
     y_legend = y_frac(PADDING_TOP + n_days * DAY_ROW_H + 95)
     ax.plot([0.30, 0.33], [y_legend, y_legend], color="#ff6b35", linewidth=2,
             transform=fig.transFigure)
@@ -809,7 +809,7 @@ def build_slitscan_image(
     ax.text(0.615, y_legend, "← Ouest (Vannes/Lorient/Quimper)",
             color="white", fontsize=7.5, va="center", transform=fig.transFigure)
 
-    # ── Légende météo ──────────────────────────────────────────────────────
+    # ── Weather legend ──────────────────────────────────────────────────────
     y_legend2 = y_frac(PADDING_TOP + n_days * DAY_ROW_H + 115)
     ax.text(0.5, y_legend2,
             "Bandes météo (Open-Meteo) : ☀ dégagé  ☔ pluie  ⚡ orage  ❄ neige  ≋ brouillard"
@@ -819,30 +819,30 @@ def build_slitscan_image(
 
     plt.savefig(output_path, bbox_inches="tight", facecolor=fig.get_facecolor(), dpi=100)
     plt.close()
-    print(f"Image slitscan sauvegardée : {output_path}")
+    print(f"Slitscan image saved: {output_path}")
 
 
 # ---------------------------------------------------------------------------
-# Point d'entrée
+# Entry point
 # ---------------------------------------------------------------------------
 
 def main():
     load_dotenv()
     api_key = os.getenv("API_KEY", "")
     if not api_key:
-        print("Erreur : API_KEY manquante dans le fichier .env")
+        print("Error: API_KEY missing in the .env file")
         sys.exit(1)
 
     today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-    start_date = today - timedelta(days=today.weekday())  # lundi de la semaine courante
+    start_date = today - timedelta(days=today.weekday())  # Monday of the current week
     end_date = start_date + timedelta(days=6)
 
-    print(f"Collecte des trains pour la semaine du {start_date.strftime('%d/%m/%Y')}")
-    print(f"Voie ferrée : Saint-Nolff (entre Vannes et Questembert)\n")
+    print(f"Collecting trains for the week of {start_date.strftime('%d/%m/%Y')}")
+    print(f"Railway: Saint-Nolff (between Vannes and Questembert)\n")
 
     all_trains = collect_week_trains(start_date, api_key)
 
-    print("\nCollecte météo…")
+    print("\nCollecting weather…")
     weather = collect_weather(start_date, end_date)
 
     build_text_summary(all_trains, start_date, weather)

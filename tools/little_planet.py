@@ -89,22 +89,22 @@ def create_little_planet(
 
 
 if __name__ == "__main__":
-    # Paramètres de génération :
+    # Generation parameters:
     #
-    # output_size :
-    #   Taille en pixels de l'image carrée finale.
-    #   Exemple : output_size=3000 produit une image de 3000 x 3000 px.
-    #   Plus la valeur est grande, meilleure est la résolution, mais plus le traitement est lourd.
+    # output_size:
+    #   Size in pixels of the final square image.
+    #   Example: output_size=3000 produces a 3000 x 3000 px image.
+    #   The larger the value, the better the resolution, but the heavier the processing.
     #
-    # rotate_degrees :
-    #   Rotation de l'image autour du centre, en degrés.
-    #   Sert surtout à déplacer la jonction entre l'extrême gauche et l'extrême droite du panorama.
-    #   Exemple : 0, 90, 180 ou 270.
+    # rotate_degrees:
+    #   Rotation of the image around the center, in degrees.
+    #   Mainly used to move the seam between the far left and far right of the panorama.
+    #   Example: 0, 90, 180 or 270.
     #
-    # flip_vertical :
-    #   Contrôle le sens vertical du panorama dans la projection polaire.
-    #   True  : le bas du panorama est ramené vers le centre, effet "little planet" classique.
-    #   False : le haut du panorama est ramené vers le centre, effet plutôt "tunnel" ou "sky planet".
+    # flip_vertical:
+    #   Controls the vertical orientation of the panorama in the polar projection.
+    #   True  : the bottom of the panorama is pulled toward the center, classic "little planet" effect.
+    #   False : the top of the panorama is pulled toward the center, more of a "tunnel" or "sky planet" effect.
 
     create_little_planet(
         "/media/workspace/projects/slitscan/outputs/slitscan_vertical_2026-06-13_16-53-25.jpg",

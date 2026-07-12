@@ -1,296 +1,296 @@
-# Pilotage d'un NEMA17 — A4988 / DRV8825 / TMC2130 / TMC2208 / TMC2209
+# Driving a NEMA17 — A4988 / DRV8825 / TMC2130 / TMC2208 / TMC2209
 
-Ce document résume le fonctionnement des broches **MS1 / MS2 / MS3** (ou équivalentes), le **brochage complet**, les **plages de tension/courant**, et les broches de contrôle **ENABLE / RESET / SLEEP** pour les drivers les plus courants utilisés avec un moteur pas-à-pas NEMA17.
+This document summarizes the operation of the **MS1 / MS2 / MS3** pins (or equivalents), the **complete pinout**, the **voltage/current ranges**, and the **ENABLE / RESET / SLEEP** control pins for the most common drivers used with a NEMA17 stepper motor.
 
-> NEMA17 désigne uniquement la taille du flasque du moteur (1.7" × 1.7"), pas ses caractéristiques électriques. La plupart des NEMA17 ont **200 pas/tour** (1.8°/pas) et un courant nominal compris entre **0.4 A et 2 A par bobine** selon le modèle.
-
----
-
-## 1. Principe du microstepping
-
-Un driver pas-à-pas découpe chaque pas mécanique du moteur en **micro-pas** en modulant le courant dans les deux bobines. Plus la résolution est élevée :
-
-- mouvement plus fluide, moins de vibrations / bruit
-- couple par micro-pas plus faible
-- il faut **plus d'impulsions STEP** pour faire un tour (résolution × 200 pas/tour pour un NEMA17 standard)
-
-Les broches **MS1, MS2, MS3** (parfois MS1/MS2 seules, ou CFG1/CFG2 sur TMC) sélectionnent ce facteur de division. Sur la plupart des modules elles sont tirées à GND par des résistances pull-down internes : laissées flottantes → niveau bas → mode pas entier.
+> NEMA17 only refers to the size of the motor's mounting flange (1.7" × 1.7"), not its electrical characteristics. Most NEMA17s have **200 steps/rev** (1.8°/step) and a rated current between **0.4 A and 2 A per coil** depending on the model.
 
 ---
 
-## 2. Broches de contrôle communes : ENABLE, RESET, SLEEP, FAULT
+## 1. Microstepping principle
 
-Ces broches existent (avec quelques nuances) sur **tous** les drivers StepStick (A4988, DRV8825, TMC21xx). Leur compréhension évite 90 % des problèmes "le moteur ne tourne pas".
+A stepper driver divides each mechanical step of the motor into **microsteps** by modulating the current in the two coils. The higher the resolution:
+
+- smoother movement, less vibration / noise
+- lower torque per microstep
+- **more STEP pulses** are needed to complete one revolution (resolution × 200 steps/rev for a standard NEMA17)
+
+The **MS1, MS2, MS3** pins (sometimes MS1/MS2 only, or CFG1/CFG2 on TMC) select this division factor. On most modules they are pulled to GND by internal pull-down resistors: left floating → low level → full step mode.
+
+---
+
+## 2. Common control pins: ENABLE, RESET, SLEEP, FAULT
+
+These pins exist (with a few nuances) on **all** StepStick drivers (A4988, DRV8825, TMC21xx). Understanding them avoids 90% of "the motor won't turn" problems.
 
 ### ENABLE (`EN` / `ENN`)
 
-- **Active bas** sur A4988, DRV8825, TMC2208, TMC2209, TMC2130 → tirer à **GND** pour activer le driver.
-- Au reset de l'Arduino (broches en INPUT haute impédance), un **pull-up** interne (présent sur la plupart des modules) garde le driver **désactivé** par défaut → le moteur n'est pas en couple, on peut le tourner à la main.
-- Quand ENABLE = HIGH, le driver coupe le courant des bobines : économie d'énergie, pas de chauffe, **mais le moteur perd sa position de maintien** (pas de couple).
-- Sur les TMC en mode UART/SPI, on peut aussi désactiver via registre (`TOFF=0`).
+- **Active low** on A4988, DRV8825, TMC2208, TMC2209, TMC2130 → pull to **GND** to enable the driver.
+- On Arduino reset (pins in high-impedance INPUT), an internal **pull-up** (present on most modules) keeps the driver **disabled** by default → the motor has no holding torque and can be turned by hand.
+- When ENABLE = HIGH, the driver cuts the coil current: energy savings, no heating, **but the motor loses its holding position** (no torque).
+- On TMCs in UART/SPI mode, you can also disable via register (`TOFF=0`).
 
-### RESET (A4988 / DRV8825 uniquement)
+### RESET (A4988 / DRV8825 only)
 
-- **Active bas**. Quand tirée à GND, réinitialise la logique interne (translator) à la position "home" du cycle de micro-pas.
-- **Doit impérativement être à HIGH** pour que le driver fonctionne. Pas de pull-up interne sur la plupart des breakouts → si on la laisse flottante, le driver reste bloqué en reset.
-- Astuce courante : **relier RESET à SLEEP** sur le PCB (ou par un jumper) pour les sortir du reset en même temps qu'on active le driver. C'est ce que font la plupart des shields CNC v3.
-- TMC2208/2209/2130 n'ont **pas** de broche RESET dédiée (le reset se fait via la coupure VDD ou via UART/SPI).
+- **Active low**. When pulled to GND, it resets the internal logic (translator) to the "home" position of the microstep cycle.
+- **Must absolutely be HIGH** for the driver to work. No internal pull-up on most breakouts → if left floating, the driver stays stuck in reset.
+- Common trick: **tie RESET to SLEEP** on the PCB (or with a jumper) to pull them both out of reset at the same time the driver is enabled. This is what most CNC v3 shields do.
+- TMC2208/2209/2130 do **not** have a dedicated RESET pin (reset is done via cutting VDD or via UART/SPI).
 
 ### SLEEP (`SLP` / `nSLEEP`)
 
-- **Active bas**. À LOW → mode basse consommation (charge pump éteinte, sorties désactivées).
-- Doit être à HIGH pour le fonctionnement normal.
-- Le réveil prend ~1 ms (le temps que la charge pump remonte) → ne pas envoyer de STEP juste après.
-- Sur TMC2208/2209/2130, pas de broche SLEEP (gestion via `freewheel` / `pwr_down` en registre).
+- **Active low**. At LOW → low-power mode (charge pump off, outputs disabled).
+- Must be HIGH for normal operation.
+- Wake-up takes ~1 ms (the time for the charge pump to come back up) → do not send STEP right afterwards.
+- On TMC2208/2209/2130, no SLEEP pin (managed via `freewheel` / `pwr_down` in registers).
 
 ### FAULT (DRV8825) / DIAG (TMC22xx) / DIAG1 (TMC2130)
 
-- **Sortie** du driver, à lire en INPUT côté Arduino.
-- DRV8825 : `nFAULT` passe à LOW en cas de surchauffe ou surintensité. À monitorer sur une interruption.
-- TMC2209/TMC2130 : DIAG signale les conditions configurables (StallGuard, surchauffe, pré-warning) → utile pour le **homing sensorless**.
+- Driver **output**, to be read as INPUT on the Arduino side.
+- DRV8825: `nFAULT` goes LOW in case of overheating or overcurrent. Monitor on an interrupt.
+- TMC2209/TMC2130: DIAG signals configurable conditions (StallGuard, thermal, pre-warning) → useful for **sensorless homing**.
 
-### Tableau récapitulatif des niveaux logiques au repos
+### Summary table of idle logic levels
 
-| Broche  | A4988 | DRV8825 | TMC2130 | TMC2208 | TMC2209 | État pour fonctionner |
+| Pin     | A4988 | DRV8825 | TMC2130 | TMC2208 | TMC2209 | State to operate      |
 |---------|-------|---------|---------|---------|---------|-----------------------|
-| ENABLE  | ✅    | ✅      | ✅      | ✅      | ✅      | LOW (active bas)      |
-| RESET   | ✅    | ✅      | —       | —       | —       | HIGH (sinon bloqué)   |
+| ENABLE  | ✅    | ✅      | ✅      | ✅      | ✅      | LOW (active low)      |
+| RESET   | ✅    | ✅      | —       | —       | —       | HIGH (else stuck)     |
 | SLEEP   | ✅    | ✅      | —       | —       | —       | HIGH                  |
-| FAULT   | —     | ✅ (out)| —       | —       | —       | lecture (LOW = défaut)|
-| DIAG    | —     | —       | ✅      | —       | ✅      | lecture (config UART) |
+| FAULT   | —     | ✅ (out)| —       | —       | —       | read (LOW = fault)    |
+| DIAG    | —     | —       | ✅      | —       | ✅      | read (UART config)    |
 
 ---
 
 ## 3. A4988 (Allegro)
 
-3 broches de configuration : **MS1, MS2, MS3**.
+3 configuration pins: **MS1, MS2, MS3**.
 
 ### Microstepping
 
-| MS1 | MS2 | MS3 | Résolution     | Pas/tour (NEMA17 1.8°) |
+| MS1 | MS2 | MS3 | Resolution     | Steps/rev (NEMA17 1.8°) |
 |-----|-----|-----|----------------|------------------------|
-| L   | L   | L   | Pas entier     | 200                    |
-| H   | L   | L   | 1/2 pas        | 400                    |
-| L   | H   | L   | 1/4 pas        | 800                    |
-| H   | H   | L   | 1/8 pas        | 1600                   |
-| H   | H   | H   | 1/16 pas       | 3200                   |
+| L   | L   | L   | Full step      | 200                    |
+| H   | L   | L   | 1/2 step       | 400                    |
+| L   | H   | L   | 1/4 step       | 800                    |
+| H   | H   | L   | 1/8 step       | 1600                   |
+| H   | H   | H   | 1/16 step      | 3200                   |
 
-### Brochage StepStick / Pololu (vue de dessus)
+### StepStick / Pololu pinout (top view)
 
 ```
         ┌──────────────────┐
    EN ──┤ 1             16 ├── VMOT
-   MS1 ─┤ 2             15 ├── GND   (puissance)
-   MS2 ─┤ 3             14 ├── 2B  ─┐ bobine B
+   MS1 ─┤ 2             15 ├── GND   (power)
+   MS2 ─┤ 3             14 ├── 2B  ─┐ coil B
    MS3 ─┤ 4             13 ├── 2A  ─┘
-   RST ─┤ 5             12 ├── 1A  ─┐ bobine A
+   RST ─┤ 5             12 ├── 1A  ─┐ coil A
    SLP ─┤ 6             11 ├── 1B  ─┘
-  STEP ─┤ 7             10 ├── VDD  (3.3–5.5 V logique)
-   DIR ─┤ 8              9 ├── GND  (logique)
+  STEP ─┤ 7             10 ├── VDD  (3.3–5.5 V logic)
+   DIR ─┤ 8              9 ├── GND  (logic)
         └──────────────────┘
 ```
 
-### Caractéristiques électriques
+### Electrical characteristics
 
-| Paramètre              | Valeur                       |
+| Parameter              | Value                        |
 |------------------------|------------------------------|
-| Tension logique VDD    | **3.0 – 5.5 V**              |
-| Tension moteur VMOT    | **8 – 35 V**                 |
-| Courant max / bobine   | **2 A** (avec dissipateur + ventilation), 1 A continu sans |
-| Courant repos typique  | ~10 mA                       |
-| Microstep max          | 1/16                         |
-| Fréquence STEP max     | ~250 kHz                     |
-| Protection thermique   | Oui (TSD ~165 °C)            |
-| Protection court-circuit | Limitée                    |
+| Logic voltage VDD      | **3.0 – 5.5 V**             |
+| Motor voltage VMOT     | **8 – 35 V**                 |
+| Max current / coil     | **2 A** (with heatsink + airflow), 1 A continuous without |
+| Typical idle current   | ~10 mA                       |
+| Max microstep          | 1/16                         |
+| Max STEP frequency     | ~250 kHz                     |
+| Thermal protection     | Yes (TSD ~165 °C)           |
+| Short-circuit protection | Limited                    |
 
-### Réglage du courant (Vref)
+### Current setting (Vref)
 
-- Formule : `Vref = Imax × 8 × Rs`
-- Rs (résistances de shunt) typique sur Pololu : **0.05 Ω** ou **0.1 Ω** → vérifier sur le PCB (sérigraphie R050 ou R100).
-- Pour Rs = 0.1 Ω : `Vref ≈ 0.8 × Imax` (donc Vref = 0.8 V → 1 A).
-- Mesurer Vref entre la vis du potentiomètre et GND, **driver sous tension logique mais sans VMOT**.
+- Formula: `Vref = Imax × 8 × Rs`
+- Rs (sense resistors) typical on Pololu: **0.05 Ω** or **0.1 Ω** → check on the PCB (R050 or R100 silkscreen).
+- For Rs = 0.1 Ω: `Vref ≈ 0.8 × Imax` (so Vref = 0.8 V → 1 A).
+- Measure Vref between the potentiometer screw and GND, **driver powered with logic voltage but without VMOT**.
 
 ---
 
 ## 4. DRV8825 (Texas Instruments)
 
-3 broches : **MODE0, MODE1, MODE2** (souvent encore sérigraphiées MS1/MS2/MS3 sur les breakouts, **mais leur table diffère** de l'A4988 — attention aux drop-in replacements).
+3 pins: **MODE0, MODE1, MODE2** (often still silkscreened MS1/MS2/MS3 on the breakouts, **but their table differs** from the A4988 — beware of drop-in replacements).
 
 ### Microstepping
 
-| MODE0 (MS1) | MODE1 (MS2) | MODE2 (MS3) | Résolution  | Pas/tour |
+| MODE0 (MS1) | MODE1 (MS2) | MODE2 (MS3) | Resolution  | Steps/rev |
 |-------------|-------------|-------------|-------------|----------|
-| L           | L           | L           | Pas entier  | 200      |
-| H           | L           | L           | 1/2 pas     | 400      |
-| L           | H           | L           | 1/4 pas     | 800      |
-| H           | H           | L           | 1/8 pas     | 1600     |
-| L           | L           | H           | 1/16 pas    | 3200     |
-| H           | L           | H           | 1/32 pas    | 6400     |
-| L           | H           | H           | 1/32 pas    | 6400     |
-| H           | H           | H           | 1/32 pas    | 6400     |
+| L           | L           | L           | Full step   | 200      |
+| H           | L           | L           | 1/2 step    | 400      |
+| L           | H           | L           | 1/4 step    | 800      |
+| H           | H           | L           | 1/8 step    | 1600     |
+| L           | L           | H           | 1/16 step   | 3200     |
+| H           | L           | H           | 1/32 step   | 6400     |
+| L           | H           | H           | 1/32 step   | 6400     |
+| H           | H           | H           | 1/32 step   | 6400     |
 
-### Brochage StepStick (vue de dessus, **pin-compatible A4988**)
+### StepStick pinout (top view, **pin-compatible A4988**)
 
 ```
         ┌──────────────────┐
    EN ──┤ 1             16 ├── VMOT
-   MS1 ─┤ 2             15 ├── GND   (puissance)
-   MS2 ─┤ 3             14 ├── B2  ─┐ bobine B
+   MS1 ─┤ 2             15 ├── GND   (power)
+   MS2 ─┤ 3             14 ├── B2  ─┐ coil B
    MS3 ─┤ 4             13 ├── B1  ─┘
-   RST ─┤ 5             12 ├── A1  ─┐ bobine A
+   RST ─┤ 5             12 ├── A1  ─┐ coil A
    SLP ─┤ 6             11 ├── A2  ─┘
-  STEP ─┤ 7             10 ├── FAULT (open-drain, pull-up à VDD requis)
-   DIR ─┤ 8              9 ├── GND  (logique)
+  STEP ─┤ 7             10 ├── FAULT (open-drain, pull-up to VDD required)
+   DIR ─┤ 8              9 ├── GND  (logic)
         └──────────────────┘
 ```
 
-> Le DRV8825 n'a pas de VDD séparé : la logique est alimentée en interne, **mais nFAULT (pin 10) sort à la place du VDD**. Mettre un pull-up 10 kΩ vers 5 V si on lit FAULT.
+> The DRV8825 has no separate VDD: the logic is powered internally, **but nFAULT (pin 10) comes out in place of VDD**. Add a 10 kΩ pull-up to 5 V if you read FAULT.
 
-### Caractéristiques électriques
+### Electrical characteristics
 
-| Paramètre              | Valeur                       |
+| Parameter              | Value                        |
 |------------------------|------------------------------|
-| Tension logique        | **2.5 – 5.25 V**             |
-| Tension moteur VMOT    | **8.2 – 45 V**               |
-| Courant max / bobine   | **2.5 A** (avec dissipateur + ventilation), 1.5 A continu sans |
-| Microstep max          | 1/32                         |
-| Fréquence STEP max     | ~250 kHz                     |
-| Décroissance courant   | Mixed / Slow / Fast (auto)   |
+| Logic voltage          | **2.5 – 5.25 V**             |
+| Motor voltage VMOT     | **8.2 – 45 V**               |
+| Max current / coil     | **2.5 A** (with heatsink + airflow), 1.5 A continuous without |
+| Max microstep          | 1/32                         |
+| Max STEP frequency     | ~250 kHz                     |
+| Current decay          | Mixed / Slow / Fast (auto)   |
 | Protection             | OCP, TSD, UVLO, FAULT pin    |
 
-### Réglage du courant (Vref)
+### Current setting (Vref)
 
-- Formule : `Vref = Imax / 2` (Rs = 0.1 Ω, Pololu/StepStick standard).
-- Pour 1 A → Vref = **0.5 V**. Pour 1.5 A → Vref = **0.75 V**.
-- ⚠️ **Refaire le réglage Vref si on remplace un A4988 par un DRV8825** : la formule est différente, sinon le moteur surchauffe ou perd des pas.
+- Formula: `Vref = Imax / 2` (Rs = 0.1 Ω, standard Pololu/StepStick).
+- For 1 A → Vref = **0.5 V**. For 1.5 A → Vref = **0.75 V**.
+- ⚠️ **Redo the Vref setting if you replace an A4988 with a DRV8825**: the formula is different, otherwise the motor overheats or loses steps.
 
 ---
 
 ## 5. TMC2130 (Trinamic)
 
-Driver "haut de gamme" plus ancien que les 22xx, qui utilise **SPI** (pas UART) pour la configuration. Brochage similaire au format StepStick mais avec broches additionnelles (CS, SDI, SDO, SCK, DIAG0, DIAG1).
+"High-end" driver older than the 22xx series, which uses **SPI** (not UART) for configuration. Pinout similar to the StepStick format but with additional pins (CS, SDI, SDO, SCK, DIAG0, DIAG1).
 
-### Microstepping (pins CFG, mode standalone)
+### Microstepping (CFG pins, standalone mode)
 
-En mode standalone (sans SPI), les broches **CFG1, CFG2, CFG3** définissent la résolution. Sur les modules StepStick TMC2130 elles sont parfois sérigraphiées MS1/MS2/MS3 :
+In standalone mode (without SPI), the **CFG1, CFG2, CFG3** pins define the resolution. On StepStick TMC2130 modules they are sometimes silkscreened MS1/MS2/MS3:
 
-| CFG1 | CFG2 | Résolution STEP | Pas/tour |
+| CFG1 | CFG2 | STEP resolution | Steps/rev |
 |------|------|-----------------|----------|
-| GND  | GND  | 1/2 pas         | 400      |
-| VCC  | GND  | 1/4 pas         | 800      |
-| GND  | VCC  | 1/16 pas        | 3200     |
-| VCC  | VCC  | 1/4 pas + interp 256 | 800 (lissé) |
+| GND  | GND  | 1/2 step        | 400      |
+| VCC  | GND  | 1/4 step        | 800      |
+| GND  | VCC  | 1/16 step       | 3200     |
+| VCC  | VCC  | 1/4 step + interp 256 | 800 (smoothed) |
 
-> En mode SPI (recommandé) ces broches sont ignorées et on configure tout par registre :
+> In SPI mode (recommended) these pins are ignored and everything is configured by register:
 > ```cpp
 > driver.microsteps(16);   // 1, 2, 4, 8, 16, 32, 64, 128, 256
 > ```
 
-### Brochage StepStick TMC2130 SPI (vue de dessus)
+### StepStick TMC2130 SPI pinout (top view)
 
 ```
         ┌──────────────────┐
    EN ──┤ 1             16 ├── VMOT
-   MS1/CFG1 ─┤ 2         15 ├── GND   (puissance)
-   MS2/CFG2 ─┤ 3         14 ├── M2B  ─┐ bobine B
+   MS1/CFG1 ─┤ 2         15 ├── GND   (power)
+   MS2/CFG2 ─┤ 3         14 ├── M2B  ─┐ coil B
    MS3/CFG3 ─┤ 4         13 ├── M2A  ─┘
-   SDO  ─┤ 5             12 ├── M1A  ─┐ bobine A
+   SDO  ─┤ 5             12 ├── M1A  ─┐ coil A
    SCK  ─┤ 6             11 ├── M1B  ─┘
-  STEP ─┤ 7             10 ├── VIO  (3.3–5 V logique)
-   DIR ─┤ 8              9 ├── GND  (logique)
+  STEP ─┤ 7             10 ├── VIO  (3.3–5 V logic)
+   DIR ─┤ 8              9 ├── GND  (logic)
         └──────────────────┘
-       + broches latérales : CS (SPI chip select),
+       + side pins: CS (SPI chip select),
          SDI (MOSI), DIAG0, DIAG1
 ```
 
-> ⚠️ Le brochage exact varie selon les fabricants (Watterott SilentStepStick TMC2130 vs FYSETC vs BIGTREETECH). Sur certaines versions, MS1/MS2/MS3 partagent les broches avec SDO/SCK/CS. **Toujours vérifier le PCB**.
+> ⚠️ The exact pinout varies by manufacturer (Watterott SilentStepStick TMC2130 vs FYSETC vs BIGTREETECH). On some versions, MS1/MS2/MS3 share pins with SDO/SCK/CS. **Always check the PCB**.
 
-### Caractéristiques électriques
+### Electrical characteristics
 
-| Paramètre              | Valeur                       |
+| Parameter              | Value                        |
 |------------------------|------------------------------|
-| Tension logique VIO    | **3.3 – 5 V**                |
-| Tension moteur VMOT    | **5.5 – 46 V**               |
-| Courant max / bobine   | **1.2 A RMS** continu (1.7 A pic), avec dissipateur |
-| Microstep matériel     | jusqu'à **1/256**            |
-| Interface              | SPI (4 fils) ou Step/Dir + CFG |
-| Modes silencieux       | StealthChop, SpreadCycle     |
-| Diagnostic             | DIAG0, DIAG1 (StallGuard2)   |
-| Protection             | OCP, TSD, UVLO, court-circuit |
+| Logic voltage VIO      | **3.3 – 5 V**                |
+| Motor voltage VMOT     | **5.5 – 46 V**               |
+| Max current / coil     | **1.2 A RMS** continuous (1.7 A peak), with heatsink |
+| Hardware microstep     | up to **1/256**              |
+| Interface              | SPI (4 wires) or Step/Dir + CFG |
+| Silent modes           | StealthChop, SpreadCycle     |
+| Diagnostics            | DIAG0, DIAG1 (StallGuard2)   |
+| Protection             | OCP, TSD, UVLO, short-circuit |
 
-### Réglage du courant
+### Current setting
 
-- Par **potentiomètre** (Vref) en mode standalone : `Irms ≈ Vref × 0.71` (formule typique Watterott Rs=0.11 Ω). Pour 1 A RMS → Vref ≈ 1.4 V.
-- Par **SPI** (recommandé) avec la lib TMCStepper :
+- Via **potentiometer** (Vref) in standalone mode: `Irms ≈ Vref × 0.71` (typical Watterott formula, Rs=0.11 Ω). For 1 A RMS → Vref ≈ 1.4 V.
+- Via **SPI** (recommended) with the TMCStepper library:
   ```cpp
   driver.rms_current(800);  // 800 mA RMS
   driver.microsteps(16);
   driver.en_pwm_mode(true); // StealthChop
   ```
-- ⚠️ Le TMC2130 chauffe vite à plein régime. Au-delà de 1 A RMS prévoir refroidissement actif.
+- ⚠️ The TMC2130 heats up quickly at full load. Above 1 A RMS, plan for active cooling.
 
-### Avantages vs TMC22xx
+### Advantages vs TMC22xx
 
-- Plus de registres avancés (chopper, coolStep, dcStep).
-- StallGuard2 (équivalent de StallGuard sur 2209).
-- SPI plus rapide et fiable que l'UART pour des reconfigurations fréquentes.
-- **Inconvénients** : SPI utilise plus de broches MCU (4 vs 1 pour UART), driver plus cher, et les modules sont moins courants aujourd'hui (le TMC2209 l'a largement remplacé).
+- More advanced registers (chopper, coolStep, dcStep).
+- StallGuard2 (equivalent to StallGuard on the 2209).
+- SPI is faster and more reliable than UART for frequent reconfigurations.
+- **Drawbacks**: SPI uses more MCU pins (4 vs 1 for UART), the driver is more expensive, and the modules are less common today (the TMC2209 has largely replaced it).
 
 ---
 
 ## 6. TMC2208 / TMC2209 (Trinamic / Watterott / BIGTREETECH)
 
-Architecture similaire au 2130 mais interface **UART** (1 fil) au lieu de SPI. Pilotage **sinusoïdal interne 1/256 de pas**, mode **StealthChop** silencieux.
+Architecture similar to the 2130 but with a **UART** interface (1 wire) instead of SPI. Internal **1/256 step sinusoidal** driving, silent **StealthChop** mode.
 
-### TMC2208 — broches MS1 / MS2
+### TMC2208 — MS1 / MS2 pins
 
-Seulement **2 broches** (pas de MS3). Les modules type StepStick BIGTREETECH ont aussi un cavalier UART.
+Only **2 pins** (no MS3). BIGTREETECH StepStick-type modules also have a UART jumper.
 
-| MS1 | MS2 | Résolution STEP | Pas/tour |
+| MS1 | MS2 | STEP resolution | Steps/rev |
 |-----|-----|-----------------|----------|
-| L   | L   | 1/8 pas         | 1600     |
-| H   | L   | 1/2 pas         | 400      |
-| L   | H   | 1/4 pas         | 800      |
-| H   | H   | 1/16 pas        | 3200     |
+| L   | L   | 1/8 step        | 1600     |
+| H   | L   | 1/2 step        | 400      |
+| L   | H   | 1/4 step        | 800      |
+| H   | H   | 1/16 step       | 3200     |
 
-> En interne le moteur tourne toujours en 1/256 (interpolation `intpol=1` par défaut), mais le nombre d'impulsions STEP requises depuis l'Arduino dépend de cette table.
+> Internally the motor always runs at 1/256 (interpolation `intpol=1` by default), but the number of STEP pulses required from the Arduino depends on this table.
 
-### TMC2209 — broches MS1 / MS2
+### TMC2209 — MS1 / MS2 pins
 
-Idem 2 broches, **table différente** :
+Likewise 2 pins, **different table**:
 
-| MS1 | MS2 | Résolution STEP | Pas/tour |
+| MS1 | MS2 | STEP resolution | Steps/rev |
 |-----|-----|-----------------|----------|
-| L   | L   | 1/8 pas         | 1600     |
-| H   | L   | 1/32 pas        | 6400     |
-| L   | H   | 1/64 pas        | 12800    |
-| H   | H   | 1/16 pas        | 3200     |
+| L   | L   | 1/8 step        | 1600     |
+| H   | L   | 1/32 step       | 6400     |
+| L   | H   | 1/64 step       | 12800    |
+| H   | H   | 1/16 step       | 3200     |
 
-> **Attention** : la table TMC2209 n'est pas la même que celle du TMC2208. Vérifier la datasheet exacte de la révision du module (Watterott, Fysetc, BIGTREETECH peuvent câbler différemment).
+> **Warning**: the TMC2209 table is not the same as the TMC2208 one. Check the exact datasheet for the module's revision (Watterott, Fysetc, BIGTREETECH may wire it differently).
 
-### Brochage StepStick TMC2208/2209 (vue de dessus)
+### StepStick TMC2208/2209 pinout (top view)
 
 ```
         ┌──────────────────┐
    EN ──┤ 1             16 ├── VMOT
-   MS1 ─┤ 2             15 ├── GND   (puissance)
-   MS2 ─┤ 3             14 ├── M2B  ─┐ bobine B
+   MS1 ─┤ 2             15 ├── GND   (power)
+   MS2 ─┤ 3             14 ├── M2B  ─┐ coil B
   PDN/UART ─┤ 4         13 ├── M2A  ─┘
-  (2208) ou
+  (2208) or
    SPRD ─┤ 4   (2209)
-  DIAG ──┤ 5             12 ├── M1A  ─┐ bobine A
+  DIAG ──┤ 5             12 ├── M1A  ─┐ coil A
   INDEX ─┤ 6             11 ├── M1B  ─┘
-  STEP ──┤ 7             10 ├── VIO  (3.3–5 V logique)
-   DIR ──┤ 8              9 ├── GND  (logique)
+  STEP ──┤ 7             10 ├── VIO  (3.3–5 V logic)
+   DIR ──┤ 8              9 ├── GND  (logic)
         └──────────────────┘
 ```
 
-> Sur TMC2209, la broche 4 est **SPREAD** (sélection mode chopper). Sur TMC2208 c'est **PDN_UART** qui sert aussi de TX/RX UART.
-> La broche **DIAG** sort un signal d'erreur ou de StallGuard (2209).
+> On the TMC2209, pin 4 is **SPREAD** (chopper mode selection). On the TMC2208 it is **PDN_UART**, which also serves as UART TX/RX.
+> The **DIAG** pin outputs an error or StallGuard signal (2209).
 
-### Mode UART
+### UART mode
 
-Sur TMC2208/2209, MS1/MS2 servent aussi à fixer l'**adresse UART** (TMC2209). En mode UART (via la lib TMCStepper), on **ignore les broches MS** et on configure la résolution par registre :
+On the TMC2208/2209, MS1/MS2 also serve to set the **UART address** (TMC2209). In UART mode (via the TMCStepper library), you **ignore the MS pins** and configure the resolution by register:
 
 ```cpp
 driver.begin();
@@ -300,57 +300,57 @@ driver.microsteps(16);
 driver.en_spreadCycle(false); // StealthChop ON
 ```
 
-### Caractéristiques électriques
+### Electrical characteristics
 
-| Paramètre              | TMC2208           | TMC2209           |
+| Parameter              | TMC2208           | TMC2209           |
 |------------------------|-------------------|-------------------|
-| Tension logique VIO    | 3.3 – 5 V         | 3.3 – 5 V         |
-| Tension moteur VMOT    | **5.5 – 36 V**    | **4.75 – 29 V**   |
-| Courant max / bobine   | 1.2 A RMS / 2 A pic | **1.7 A RMS** / 2.8 A pic (mieux dissipé) |
-| Microstep matériel     | 1/256 (interp.)   | 1/256 (interp.)   |
-| Interface config       | UART 1 fil        | UART 1 fil + adresse |
-| Modes silencieux       | StealthChop2      | StealthChop2      |
-| Diagnostic             | DIAG (basique)    | DIAG + **StallGuard4** |
+| Logic voltage VIO      | 3.3 – 5 V         | 3.3 – 5 V         |
+| Motor voltage VMOT     | **5.5 – 36 V**    | **4.75 – 29 V**   |
+| Max current / coil     | 1.2 A RMS / 2 A peak | **1.7 A RMS** / 2.8 A peak (better dissipated) |
+| Hardware microstep     | 1/256 (interp.)   | 1/256 (interp.)   |
+| Config interface       | UART 1 wire       | UART 1 wire + address |
+| Silent modes           | StealthChop2      | StealthChop2      |
+| Diagnostics            | DIAG (basic)      | DIAG + **StallGuard4** |
 
 ---
 
-## 7. Tableau récapitulatif rapide
+## 7. Quick summary table
 
-| Driver   | MS pins | µstep max | VMOT       | I max bobine    | Logique  | Réglage I              | Interface config | Notes                         |
+| Driver   | MS pins | µstep max | VMOT       | Max coil I      | Logic    | I setting              | Config interface | Notes                         |
 |----------|---------|-----------|------------|-----------------|----------|------------------------|------------------|-------------------------------|
-| A4988    | 3       | 1/16      | 8–35 V     | 2 A pic         | 3–5.5 V  | Vref ≈ 0.8 × Imax      | Pins (MS1/2/3)   | Standard, bruyant, pas cher   |
-| DRV8825  | 3       | 1/32      | 8.2–45 V   | 2.5 A pic       | 2.5–5.25 V | Vref ≈ Imax / 2      | Pins (MODE0/1/2) | Drop-in A4988 mais **table différente** + Vref différent |
-| TMC2130  | 3 (CFG) | 1/256     | 5.5–46 V   | 1.2 A RMS       | 3.3–5 V  | Vref ou SPI            | **SPI**          | Silencieux, StallGuard2       |
-| TMC2208  | 2       | 1/256     | 5.5–36 V   | 1.2 A RMS       | 3.3–5 V  | Vref ou UART           | UART 1 fil       | Silencieux, sans homing sensorless |
-| TMC2209  | 2       | 1/256     | 4.75–29 V  | **1.7 A RMS**   | 3.3–5 V  | Vref ou UART           | UART 1 fil + addr| Silencieux + StallGuard4 (homing) |
+| A4988    | 3       | 1/16      | 8–35 V     | 2 A peak        | 3–5.5 V  | Vref ≈ 0.8 × Imax      | Pins (MS1/2/3)   | Standard, noisy, cheap        |
+| DRV8825  | 3       | 1/32      | 8.2–45 V   | 2.5 A peak      | 2.5–5.25 V | Vref ≈ Imax / 2      | Pins (MODE0/1/2) | Drop-in A4988 but **different table** + different Vref |
+| TMC2130  | 3 (CFG) | 1/256     | 5.5–46 V   | 1.2 A RMS       | 3.3–5 V  | Vref or SPI            | **SPI**          | Silent, StallGuard2           |
+| TMC2208  | 2       | 1/256     | 5.5–36 V   | 1.2 A RMS       | 3.3–5 V  | Vref or UART           | UART 1 wire      | Silent, no sensorless homing  |
+| TMC2209  | 2       | 1/256     | 4.75–29 V  | **1.7 A RMS**   | 3.3–5 V  | Vref or UART           | UART 1 wire + addr| Silent + StallGuard4 (homing) |
 
 ---
 
-## 8. Câblage type Arduino UNO
+## 8. Typical Arduino UNO wiring
 
-Identique pour les drivers Step/Dir classiques (à part les broches MS) :
+Identical for classic Step/Dir drivers (apart from the MS pins):
 
 ```
 Arduino                Driver
 -------                ------
 D2  ───────── STEP
 D3  ───────── DIR
-D4  ───────── ENABLE  (LOW = activé)
+D4  ───────── ENABLE  (LOW = enabled)
 D5  ───────── MS1 / CFG1
 D6  ───────── MS2 / CFG2
 D7  ───────── MS3 / CFG3      (A4988, DRV8825, TMC2130 standalone)
-D8  ───────── RESET           (A4988 / DRV8825)  ─┐ ou jumper RST↔SLP
-D9  ───────── SLEEP           (A4988 / DRV8825)  ─┘ et tirer à HIGH
+D8  ───────── RESET           (A4988 / DRV8825)  ─┐ or jumper RST↔SLP
+D9  ───────── SLEEP           (A4988 / DRV8825)  ─┘ and pull to HIGH
 5V  ───────── VDD / VIO
-GND ───────── GND (logique)
+GND ───────── GND (logic)
 
-Alim moteur  ───────── VMOT  (12–24 V typiquement pour NEMA17)
-                       GND   (commune avec GND Arduino)
-Condo 100 µF entre VMOT et GND (impératif !)
-Bobines A1/A2 et B1/B2 ───── moteur
+Motor supply ───────── VMOT  (12–24 V typically for NEMA17)
+                       GND   (common with Arduino GND)
+100 µF capacitor between VMOT and GND (mandatory!)
+Coils A1/A2 and B1/B2 ───── motor
 ```
 
-### Câblage SPI pour TMC2130
+### SPI wiring for TMC2130
 
 ```
 Arduino UNO            TMC2130
@@ -361,13 +361,13 @@ D12 ────────── SDO      (MISO)
 D13 ────────── SCK
 D2  ────────── STEP
 D3  ────────── DIR
-D4  ────────── EN       (LOW = actif)
-D9  ────────── DIAG1    (optionnel, StallGuard)
+D4  ────────── EN       (LOW = active)
+D9  ────────── DIAG1    (optional, StallGuard)
 3.3V ───────── VIO
 GND ────────── GND
 ```
 
-### Câblage UART pour TMC2208/2209
+### UART wiring for TMC2208/2209
 
 ```
 Arduino UNO            TMC2209
@@ -375,20 +375,20 @@ Arduino UNO            TMC2209
 D2  ────────── STEP
 D3  ────────── DIR
 D4  ────────── EN
-D7  ────────── PDN_UART (via résistance 1 kΩ — RX et TX se partagent ce fil)
-                         + relier RX et TX de l'Arduino via 1 kΩ chacun
-D9  ────────── DIAG     (optionnel, StallGuard)
+D7  ────────── PDN_UART (via 1 kΩ resistor — RX and TX share this wire)
+                         + connect the Arduino's RX and TX via 1 kΩ each
+D9  ────────── DIAG     (optional, StallGuard)
 5V  ────────── VIO
 GND ────────── GND
 ```
 
-> ⚠️ **Toujours mettre le condensateur électrolytique 100 µF** entre VMOT et GND, au plus près du driver. Sans lui, les pics de tension détruisent le pont en H.
-> ⚠️ **Ne jamais déconnecter le moteur driver sous tension** : ça crée une FEM qui claque l'étage de sortie.
-> ⚠️ **Sur A4988/DRV8825**, ne pas oublier de tirer **RESET** et **SLEEP** à HIGH (ou les jumper ensemble), sinon le driver reste muet sans erreur visible.
+> ⚠️ **Always fit the 100 µF electrolytic capacitor** between VMOT and GND, as close as possible to the driver. Without it, voltage spikes destroy the H-bridge.
+> ⚠️ **Never disconnect the motor from the driver while powered**: it creates a back-EMF that blows the output stage.
+> ⚠️ **On the A4988/DRV8825**, do not forget to pull **RESET** and **SLEEP** to HIGH (or jumper them together), otherwise the driver stays silent with no visible error.
 
 ---
 
-## 9. Exemple Arduino minimal (compatible A4988 / DRV8825)
+## 9. Minimal Arduino example (compatible A4988 / DRV8825)
 
 ```cpp
 const uint8_t STEP_PIN   = 2;
@@ -421,11 +421,11 @@ void setup() {
   pinMode(RESET_PIN,  OUTPUT);
   pinMode(SLEEP_PIN,  OUTPUT);
 
-  digitalWrite(RESET_PIN,  HIGH);  // sortir du reset
-  digitalWrite(SLEEP_PIN,  HIGH);  // sortir du sleep
-  digitalWrite(ENABLE_PIN, LOW);   // active le driver
-  digitalWrite(DIR_PIN,    HIGH);  // sens
-  setMicrostepA4988(16);           // 1/16 → 3200 pas/tour
+  digitalWrite(RESET_PIN,  HIGH);  // exit reset
+  digitalWrite(SLEEP_PIN,  HIGH);  // exit sleep
+  digitalWrite(ENABLE_PIN, LOW);   // enable the driver
+  digitalWrite(DIR_PIN,    HIGH);  // direction
+  setMicrostepA4988(16);           // 1/16 → 3200 steps/rev
 }
 
 void loop() {
@@ -436,7 +436,7 @@ void loop() {
 }
 ```
 
-### Exemple TMC2130 en SPI (lib TMCStepper)
+### TMC2130 example over SPI (TMCStepper library)
 
 ```cpp
 #include <TMCStepper.h>
@@ -462,16 +462,16 @@ void setup() {
 }
 ```
 
-Pour un projet réel, utiliser **AccelStepper** (rampes accel/décel) ou **TMCStepper** (config SPI/UART pour les TMC).
+For a real project, use **AccelStepper** (accel/decel ramps) or **TMCStepper** (SPI/UART config for the TMCs).
 
 ---
 
-## 10. Choisir un driver pour le slit-scanner
+## 10. Choosing a driver for the slit-scanner
 
-- **A4988** : OK pour prototyper, mais bruyant et limité à 1/16. À éviter si l'audio compte ou si on veut un mouvement très lent et fluide (le micro-pas grossier crée des "à-coups" visibles à la caméra à basse vitesse).
-- **DRV8825** : meilleure résolution (1/32) et plus de tension dispo, mais toujours bruyant. Bon compromis si on a besoin de couple à plus haute tension.
-- **TMC2130** : silencieux, 1/256 interp., contrôle SPI très fin, StallGuard2. Excellent pour un slit-scan exigeant — mais utilise 4 broches SPI.
-- **TMC2208** : silencieux, mouvement très lisse, UART 1 fil → idéal pour un slit-scan où la vitesse linéaire de la fente doit être ultra-régulière.
-- **TMC2209** : recommandé si on n'a qu'un driver à choisir. Même qualité de mouvement que le 2208, plus de courant (1.7 A RMS) + **StallGuard4** pour faire un homing sans switch mécanique en début/fin de course.
+- **A4988**: OK for prototyping, but noisy and limited to 1/16. To be avoided if audio matters or if you want very slow, smooth motion (the coarse microstepping creates "jerks" visible to the camera at low speed).
+- **DRV8825**: better resolution (1/32) and more available voltage, but still noisy. A good compromise if you need torque at higher voltage.
+- **TMC2130**: silent, 1/256 interp., very fine SPI control, StallGuard2. Excellent for a demanding slit-scan — but uses 4 SPI pins.
+- **TMC2208**: silent, very smooth motion, UART 1 wire → ideal for a slit-scan where the linear speed of the slit must be ultra-steady.
+- **TMC2209**: recommended if you only have one driver to pick. Same motion quality as the 2208, more current (1.7 A RMS) + **StallGuard4** to do homing without a mechanical limit switch at start/end of travel.
 
-Pour un slit-scanner, viser une résolution effective élevée (≥ 1/16) afin d'éviter les marches visibles dans l'image quand la vitesse est basse.
+For a slit-scanner, aim for a high effective resolution (≥ 1/16) to avoid visible steps in the image when the speed is low.

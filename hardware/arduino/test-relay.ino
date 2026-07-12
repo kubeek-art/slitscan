@@ -1,19 +1,19 @@
 /*
  * test-relay.ino
  *
- * Test simple d'un module relais piloté par un ESP32 DevKit V1.
- * Le relais est branché sur GPIO13.
+ * Simple test of a relay module driven by an ESP32 DevKit V1.
+ * The relay is wired to GPIO13.
  *
- * Câblage :
- *   ESP32 GPIO13 ───── IN  (entrée logique du module)
- *   ESP32 5V (VIN) ─── VCC (alim bobine du relais)
- *   ESP32 GND   ────── GND
+ * Wiring:
+ *   ESP32 GPIO13 ----- IN  (logic input of the module)
+ *   ESP32 5V (VIN) --- VCC (relay coil supply)
+ *   ESP32 GND   ------ GND
  *
- * La plupart des modules relais chinois sont ACTIFS À L'ÉTAT BAS :
- *   IN = LOW  → bobine alimentée → contact NO fermé
- *   IN = HIGH → bobine au repos  → contact NO ouvert
+ * Most cheap relay modules are ACTIVE LOW:
+ *   IN = LOW  -> coil energized -> NO contact closed
+ *   IN = HIGH -> coil at rest   -> NO contact open
  *
- * Si ton module est actif HIGH, mets RELAY_ACTIVE_LOW à false ci-dessous.
+ * If your module is active HIGH, set RELAY_ACTIVE_LOW to false below.
  */
 
 const uint8_t RELAY_PIN = 13;
@@ -29,7 +29,7 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println();
-  Serial.println("=== test-relay : ESP32 GPIO13 ===");
+  Serial.println("=== test-relay: ESP32 GPIO13 ===");
 
   pinMode(RELAY_PIN, OUTPUT);
   relayOff();

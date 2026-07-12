@@ -1,28 +1,28 @@
 /*
  * test-moteur2.ino
  *
- * Rotation de 45° d'un NEMA17 piloté par un DRV8825 sur ESP32 DevKit V1,
- * version basée sur la librairie AccelStepper (rampes accel/décel propres).
+ * 45° rotation of a NEMA17 driven by a DRV8825 on an ESP32 DevKit V1,
+ * version based on the AccelStepper library (clean accel/decel ramps).
  *
- * Lib requise : AccelStepper (Mike McCauley).
- *   Installation : Tools → Manage Libraries → "AccelStepper".
+ * Required library: AccelStepper (Mike McCauley).
+ *   Install: Tools -> Manage Libraries -> "AccelStepper".
  *
- * Note : la lib Stepper.h native Arduino n'est PAS adaptée à un driver
- * STEP/DIR comme le DRV8825 (elle pilote directement 4 fils via H-bridge).
+ * Note: the native Arduino Stepper.h library is NOT suited to a STEP/DIR
+ * driver like the DRV8825 (it drives 4 wires directly via an H-bridge).
  *
- * Hypothèses :
- *   - NEMA17 200 pas/tour (1.8°/pas).
- *   - MS1=MS2=MS3=HIGH sur le DRV8825 → 1/32 microstepping → 6400 µpas/tour.
- *   - 45° → 800 micro-pas.
+ * Assumptions:
+ *   - NEMA17 200 steps/rev (1.8°/step).
+ *   - MS1=MS2=MS3=HIGH on the DRV8825 -> 1/32 microstepping -> 6400 µsteps/rev.
+ *   - 45° -> 800 microsteps.
  *
- * Câblage ESP32 ↔ DRV8825 :
- *   GPIO25 ──── STEP
- *   GPIO26 ──── DIR
- *   GPIO27 ──── EN     (LOW = driver actif)
- *   RESET et SLEEP déjà câblés HIGH sur la board.
- *   GND    ──── GND logique
- *   VMOT (12–24 V) + condo 100 µF
- *   A1/A2/B1/B2 ──── bobines NEMA17
+ * ESP32 <-> DRV8825 wiring:
+ *   GPIO25 ---- STEP
+ *   GPIO26 ---- DIR
+ *   GPIO27 ---- EN     (LOW = driver enabled)
+ *   RESET and SLEEP already wired HIGH on the board.
+ *   GND    ---- logic GND
+ *   VMOT (12-24 V) + 100 µF cap
+ *   A1/A2/B1/B2 ---- NEMA17 coils
  */
 
 #include <AccelStepper.h>
@@ -35,9 +35,9 @@ const uint16_t FULL_STEPS_PER_REV = 200;
 const uint8_t  MICROSTEP          = 32;     // MS1=MS2=MS3=HIGH
 const long     STEPS_PER_REV      = (long)FULL_STEPS_PER_REV * MICROSTEP; // 6400
 
-// Vitesse de croisière (µpas/s) et accélération (µpas/s²).
-// 1600 µpas/s → 1 tour en 4 s → 45° en 0.5 s en vitesse constante,
-// un peu plus en pratique à cause de la rampe.
+// Cruise speed (µsteps/s) and acceleration (µsteps/s²).
+// 1600 µsteps/s -> 1 rev in 4 s -> 45° in 0.5 s at constant speed,
+// a bit more in practice because of the ramp.
 const float MAX_SPEED    = 1600.0f;
 const float ACCELERATION = 1600.0f;
 
@@ -61,13 +61,13 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println();
-  Serial.println("=== test-moteur2 : DRV8825 + AccelStepper ===");
-  Serial.printf("Pas par tour : %ld — pas pour 45° : %ld\n",
+  Serial.println("=== test-moteur2: DRV8825 + AccelStepper ===");
+  Serial.printf("Steps per rev: %ld - steps for 45°: %ld\n",
                 STEPS_PER_REV, stepsForAngle(45.0f));
 
   pinMode(EN_PIN, OUTPUT);
   delay(2);                     // charge pump
-  digitalWrite(EN_PIN, LOW);    // active le driver
+  digitalWrite(EN_PIN, LOW);    // enable the driver
 
   stepper.setMaxSpeed(MAX_SPEED);
   stepper.setAcceleration(ACCELERATION);
@@ -87,14 +87,14 @@ void runToTargetBlocking(long target) {
 void loop() {
   const long steps = stepsForAngle(0.1f);
 
-  Serial.println("[moteur] +0.1° (CW)");
+  Serial.println("[motor] +0.1° (CW)");
   runToTargetBlocking(stepper.currentPosition() + steps);
   delay(PAUSE_MS);
   relayOn();
   Serial.println("Photo");
   delay(PAUSE_PHOTO_MS);
-  
+
   relayOff();
-    
+
 
 }
