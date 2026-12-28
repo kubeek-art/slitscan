@@ -250,21 +250,22 @@ impl Plan {
     }
 
     /// Limits that matter for a real render, not for a preview.
-    fn check(&self, r: &Recipe, s: &Source) -> Result<()> {
+    /// Bytes held while the frames are read, then needed on top of that to finish the image.
+    fn memory(&self, r: &Recipe, s: &Source) -> Result<(u64, u64)> {
         if r.ext == StillExt::Jpg && self.w.max(self.h) > 65535 {
             bail!("the image would be {}x{}: JPEG stops at 65535 px, use PNG or TIFF", self.w, self.h);
         }
-        let depth = if s.deep { 2 } else { 1 };
-        let need = match (r.mode, r.merge) {
-            // Assembling, turning or repeating, and encoding.
-            (Mode::Slitscan, _) => (self.w as u64).saturating_mul((self.h * s.ch * depth) as u64).saturating_mul(3),
-            (Mode::Average, Merge::Median) => (s.w * s.h * s.ch * std::mem::size_of::<Med>()) as u64,
-            _ => (s.w * s.h * s.ch * 8) as u64,
+        let sample = (s.ch * if s.deep { 2 } else { 1 }) as u64;
+        let image = (self.w as u64).saturating_mul(self.h as u64).saturating_mul(sample);
+        let values = (s.w * s.h * s.ch) as u64;
+        let (held, finish) = match (r.mode, r.merge) {
+            // Turning or repeating, and encoding.
+            (Mode::Slitscan, _) => (image, image.saturating_mul(2)),
+            (Mode::Average, Merge::Median) => (values * std::mem::size_of::<Med>() as u64, image * 2),
+            _ => (values * 8, image * 2),
         };
-        if available_memory().is_some_and(|m| need > m / 10 * 8) {
-            bail!("the image would be {}x{} and needs about {:.1} GB of memory: use fewer frames or a thinner slit", self.w, self.h, need as f64 / 1e9);
-        }
-        Ok(())
+        let planet = r.planet.as_ref().filter(|_| r.mode != Mode::Frames).map_or(0, |p| planet_bytes(self.w, self.h, sample, p));
+        Ok((held, finish.saturating_add(planet)))
     }
 
     pub fn end(&self) -> u64 {
@@ -315,6 +316,14 @@ impl Plan {
             Axis::Col => Rect { x: at, w: len, ..s.full() },
         }
     }
+}
+
+/// Refuses what would exhaust the memory: the system would then kill slitcam, capture included.
+fn fits(need: u64, available: Option<u64>) -> Result<()> {
+    if available.is_some_and(|m| need > m / 10 * 8) {
+        bail!("this needs about {:.1} GB of memory, more than what is free: use fewer frames, a thinner slit, a smaller planet, or render fewer recipes together", need as f64 / 1e9);
+    }
+    Ok(())
 }
 
 pub fn available_memory() -> Option<u64> {
@@ -634,16 +643,20 @@ fn render_as<T: Sample>(s: &Source, recipes: &[(String, Recipe)], out: &Path, pr
     }
     let recipes = &measured(s, recipes, stop)?[..];
     let plans = recipes.iter().map(|(name, r)| {
-        let p = Plan::new(r, s).and_then(|p| p.check(r, s).map(|_| p));
+        let p = Plan::new(r, s).and_then(|p| Ok((p.memory(r, s)?, p)));
         p.with_context(|| if name.is_empty() { "recipe".into() } else { format!("recipe \"{name}\"") })
     }).collect::<Result<Vec<_>>>()?;
+    // All the recipes are held together, then finished one by one.
+    let held = plans.iter().fold(0u64, |t, p| t.saturating_add(p.0.0));
+    let finish = plans.iter().map(|p| p.0.1).max().unwrap_or(0);
+    fits(held.saturating_add(finish), available_memory())?;
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     if free_bytes(out).is_some_and(|f| f < 500_000_000) {
         bail!("disk almost full ({})", out.display());
     }
     let values = s.w * s.h * s.ch;
     let mut jobs: Vec<Job<T>> = vec![];
-    for ((name, r), plan) in recipes.iter().zip(plans) {
+    for ((name, r), plan) in recipes.iter().zip(plans.into_iter().map(|p| p.1)) {
         let work = match (r.mode, r.merge) {
             (Mode::Slitscan, _) => Work::Slit(vec![T::default(); plan.length() * if r.axis == Axis::Row { s.w } else { s.h } * s.ch]),
             (Mode::Average, Merge::Mean) => Work::Mean(vec![0; values]),
@@ -793,6 +806,12 @@ pub fn planet_size(w: usize, h: usize, p: &Planet) -> usize {
 }
 
 /// Polar projection, bilinear. `force` overrides the size (preview).
+/// Memory for a projection: the image and its encoding.
+fn planet_bytes(w: usize, h: usize, sample: u64, p: &Planet) -> u64 {
+    let side = planet_size(w, h, p) as u64;
+    side * side * sample * 2
+}
+
 pub fn planet(img: &Img, p: &Planet, force: Option<usize>) -> Img {
     fn go<T: Sample>(v: &[T], img: &Img, p: &Planet, size: usize) -> Vec<T> {
         let (w, h, ch) = (img.w, img.h, img.ch);
@@ -842,6 +861,7 @@ pub fn planet_file(input: &Path, p: &Planet, out: &Path, ext: StillExt, quality:
     let i = crate::source::load_image(input)?;
     let (ch, deep) = crate::source::layout_of(&i);
     let img = crate::source::to_img(i, ch, deep);
+    fits(planet_bytes(img.w, img.h, (ch * if deep { 2 } else { 1 }) as u64, p), available_memory())?;
     let stem = input.file_stem().ok_or_else(|| anyhow!("no file name"))?.to_string_lossy();
     let (dir, base) = unique_dir(out, &format!("{}_planet", short_name(&stem)))?;
     let path = dir.join(format!("{base}.{}", ext_name(ext)));
@@ -1066,6 +1086,30 @@ mod tests {
         }
         let (i, _) = run(&d, Recipe { fit: Fit::Follow, ..Default::default() });
         assert!((i.w as f64 / p - 1.0).abs() < 0.06, "{} px, expected {p:.0}", i.w);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// Memory is counted for all recipes together, planets included.
+    #[test]
+    fn memory_is_counted() {
+        let d = folder("memory", None);
+        let s = Source::open(&d).unwrap();
+        let need = |r: &Recipe| Plan::new(r, &s).unwrap().memory(r, &s).unwrap();
+        let one = Recipe { size: 2, ..Default::default() };
+        assert_eq!(need(&one), ((9 * 2 * H * 3) as u64, (9 * 2 * H * 3 * 2) as u64));
+        let planet = Recipe { planet: Some(Planet { size: Some(20000), rotate: 0.0, tunnel: false }), ..one.clone() };
+        assert_eq!(need(&planet).1 - need(&one).1, 20000 * 20000 * 3 * 2);
+        assert!(fits(81, Some(100)).is_err() && fits(80, Some(100)).is_ok() && fits(u64::MAX, None).is_ok());
+        // Accepted alone, refused together, before anything is written
+        let big = Recipe { repeat: 1000, size: 0, ..Default::default() };
+        let (held, finish) = need(&big);
+        let many = available_memory().unwrap() / held + 1;
+        assert!(fits(held + finish, available_memory()).is_ok());
+        if many <= 200_000 {
+            let all = vec![("a".to_string(), big); many as usize];
+            assert!(render(&s, &all, &d.join("none"), &Default::default(), &AtomicBool::new(false)).unwrap_err().to_string().contains("memory"));
+            assert!(!d.join("none").exists());
+        }
         std::fs::remove_dir_all(d).unwrap();
     }
 }

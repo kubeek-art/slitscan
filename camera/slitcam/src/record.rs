@@ -503,7 +503,8 @@ fn run_sequence(rx: &Rx, spec: &RecordSpec, base: &str, ext: &str, camera: &str,
     let dir = &spec.dir;
     s.outputs.lock().unwrap().push(if single { dir.join(format!("{base}.{ext}")) } else { dir.clone() });
     let cpus = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let workers = if spec.workers > 0 { spec.workers } else { cpus.saturating_sub(2).max(1) };
+    // The number can come from the web interface: more threads than that would only do harm.
+    let workers = if spec.workers > 0 { spec.workers.min(cpus * 4) } else { cpus.saturating_sub(2).max(1) };
     std::thread::scope(|sc| {
         for _ in 0..workers {
             sc.spawn(|| {
