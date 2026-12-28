@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slitcam</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <nav class="tabs" aria-label="Sections"><a href="/" aria-current="page">Camera</a><a href="/studio">Studio</a><a href="/captures">Captures</a><a href="/results">Results</a></nav>
+    <h1 id="cam">slitcam</h1><span id="sim" class="sim" hidden>simulation</span>
+    <span id="link" class="dim">connecting…</span>
+    <span style="flex:1"></span>
+    <button id="play">Stop stream</button>
+    <button id="zoom" title="Then click the image to choose the area">Zoom 1:1</button>
+    <button id="stretch">Auto contrast</button>
+    <button id="guides">Guides</button>
+    <button id="slitshow" class="on">Slit marker</button>
+  </header>
+  <div class="stage" id="stage"><span class="empty" id="empty">Waiting for a frame</span>
+    <div class="wrap" id="wrap"><img id="img" alt="Camera preview" hidden><svg id="overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" hidden></svg><div id="handles"></div><div id="slit" hidden></div><div id="sel" hidden></div></div>
+    <div id="chip" role="status" hidden></div>
+  </div>
+  <div class="metrics" id="metrics"></div>
+  <div id="stripbox" hidden><div class="dim">Slitscan in progress, time runs left to right</div><img id="strip" alt="Slitscan preview"></div>
+</main>
+<aside>
+  <details id="guidebox" hidden open><summary>Positioning guides</summary>
+    <label>In the image, the subject moves<select id="gmove"><option value="none">not set</option><option value="v">up ↕ down</option><option value="h">left ↔ right</option></select></label>
+    <div id="gadvice" class="note"></div>
+    <div id="gtilt" class="note"></div>
+    <div class="grid2"><label>Grid<select id="ggrid"><option value="none">none</option><option value="thirds">thirds</option><option value="fine">fine</option></select></label>
+      <label class="check"><input type="checkbox" id="gcross"> Centre cross</label></div>
+    <div class="row"><button id="gaddh">+ Horizontal line</button><button id="gaddv">+ Vertical line</button><button id="gclear">Remove lines</button></div>
+    <div class="dim">Drag a line by its handle and lay it along a rail, a platform edge or the track of the subject. Lines stay in place on the sensor when the ROI changes.</div>
+  </details>
+  <details open><summary>Record</summary>
+    <div class="grid2">
+      <label>Format<select id="rf">
+        <option value="ser">Raw SER (fastest)</option><option value="slitscan">Live slitscan</option>
+        <option value="png">PNG sequence</option><option value="tiff">TIFF sequence</option><option value="jpg">JPEG sequence</option><option value="dng">DNG sequence</option>
+        <option value="mp4">H.264 movie</option><option value="hevc">H.265 movie</option><option value="prores">ProRes movie</option><option value="ffv1">Lossless FFV1 movie</option>
+        <option value="raw">Raw pixels</option></select></label>
+      <label>Name<input type="text" id="rn" maxlength="60" placeholder="optional"></label>
+      <label>Duration (s)<input type="number" id="rd" min="0" step="0.5" placeholder="no limit"></label>
+      <label>Number of frames<input type="number" id="rc" min="1" placeholder="no limit"></label>
+      <label>Frames kept per second<input type="number" id="rk" min="0.01" step="any" placeholder="all"></label>
+    </div>
+    <div id="rkinfo" class="dim" style="font-size:12px;margin-top:4px" hidden></div>
+    <div id="slitopts" hidden>
+      <div class="grid2" style="margin-top:8px">
+        <label>Slit<select id="sa"><option value="row">horizontal (rows)</option><option value="col">vertical (columns)</option></select></label>
+        <label>Thickness (0 = whole ROI)<input type="number" id="ss" min="0" value="1"></label>
+        <label>Position (px within the ROI)<input type="number" id="sp" min="0" placeholder="centre"></label>
+        <label>Final position<input type="number" id="se" min="0" placeholder="fixed"></label>
+        <label>Time direction<select id="st"><option value="x">left → right</option><option value="y">top → bottom</option></select></label>
+        <label>File<select id="sx"><option value="png">PNG</option><option value="tiff">TIFF</option><option value="jpg">JPEG</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" id="dry"> Dry run: preview only, no file</label>
+    </div>
+    <div class="row"><button class="main" id="rec">Record</button><button id="photo">PNG still</button><button id="photodng">DNG still</button></div>
+    <div id="recinfo" class="dim" role="status"></div>
+  </details>
+  <details open><summary>Region of interest (ROI)</summary>
+    <div class="grid4"><label>X<input type="number" id="x" step="2" min="0"></label><label>Y<input type="number" id="y" step="2" min="0"></label>
+      <label>Width<input type="number" id="w" step="8" min="16"></label><label>Height<input type="number" id="h" step="2" min="2"></label></div>
+    <div class="grid2" style="margin-top:8px"><label>Pixel format<select id="kind"></select></label><label>Binning<select id="bin"></select></label></div>
+    <div class="row"><button id="apply" class="main">Apply</button><button id="full">Full sensor</button></div>
+    <div class="dim">Horizontal strip (fast), in rows:</div><div class="row" id="hl"></div>
+    <div class="dim">Vertical strip, in columns:</div><div class="row" id="vl"></div>
+    <div class="dim">You can also draw a frame on the image. The height sets the frame rate.</div>
+  </details>
+  <details open><summary>Histogram</summary><canvas id="hist" width="340" height="90"></canvas><div id="sat" class="dim"></div></details>
+  <details open><summary>Controls</summary><div id="ctls"></div></details>
+  <details><summary>Other controls</summary><div id="ctls2"></div></details>
+  <details><summary>Preview</summary>
+    <div class="grid2"><label>Frames per second<input type="number" id="pf" min="1" max="60"></label><label>Maximum width<input type="number" id="pw" min="160" max="3840" step="160"></label></div>
+    <div class="dim">Does not affect recordings.</div></details>
+  <details id="filesbox"><summary>Files</summary><div class="dim" id="out"></div><ul id="files"></ul></details>
+</aside>
+<div id="msg" role="alert" hidden></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let S = null, info = null, caps = {}, prev = null, view = null, picking = false, slitOn = true;
+const LABEL = { gain:'Gain (0.1 dB)', exposure:'Exposure', offset:'Offset (black level)', bandwidth:'USB bandwidth (%)', high_speed:'Fast readout (10-bit)', wb_r:'Red balance', wb_b:'Blue balance',
+  target_temp:'Target temperature (°C)', cooler_on:'Cooling', temperature:'Temperature (0.1 °C)', cooler_power:'Cooler power (%)', flip:'Flip (0 to 3)', gamma:'Gamma',
+  hardware_bin:'Hardware binning', mono_bin:'Monochrome binning', dew_heater:'Dew heater', fan_on:'Fan', auto_max_gain:'Auto: maximum gain', auto_max_exp:'Auto: maximum exposure', auto_target:'Auto: target brightness' };
+const MAIN = ['exposure','gain','offset','wb_r','wb_b','high_speed','bandwidth','cooler_on','target_temp'];
+const n = (v, d = 0) => v == null ? '–' : v.toLocaleString('en-US', { minimumFractionDigits:d, maximumFractionDigits:d });
+
+let msgTimer;
+function fail(t) { $('msg').textContent = t; $('msg').hidden = false; clearTimeout(msgTimer); msgTimer = setTimeout(() => $('msg').hidden = true, 8000); }
+async function api(path, body) {
+  try {
+    const r = await fetch('/api/' + path, body === undefined ? {} : { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) });
+    const t = await r.text(); let j; try { j = JSON.parse(t) } catch { j = { error:t } }
+    if (!r.ok) { fail(j.error || r.statusText); return null }
+    return j;
+  } catch { fail('slitcam is not responding'); return null }
+}
+async function act(path, body) { const s = await api(path, body); if (s) { S = s; status(); fields(true) } return s }
+
+// ---- controls
+function fmtExp(us) { return us < 1000 ? n(us) + ' µs' : us < 1e6 ? n(us / 1000, us < 1e4 ? 2 : 1) + ' ms' : n(us / 1e6, 2) + ' s' }
+function buildControls() {
+  for (const c of Object.values(caps)) {
+    if (!c.writable) continue;
+    const box = document.createElement('div'); box.className = 'ctl'; box.dataset.key = c.key;
+    const top = document.createElement('div'); top.className = 'top';
+    const name = document.createElement('span'); name.textContent = LABEL[c.key] || c.name; name.title = c.description || c.name; top.append(name);
+    const send = (value, auto) => act('control', { key:c.key, value:Math.round(Math.min(c.max, Math.max(c.min, value))), auto });
+    let auto;
+    const isAuto = () => !!(auto && auto.checked);
+    if (c.min === 0 && c.max === 1) {
+      const k = document.createElement('input'); k.type = 'checkbox'; k.setAttribute('aria-label', name.textContent);
+      k.onchange = () => send(k.checked ? 1 : 0, false); top.append(k);
+      box.update = v => k.checked = v.value === 1; box.append(top);
+    } else {
+      const num = document.createElement('input'); num.type = 'number'; num.min = c.min; num.max = c.max; num.setAttribute('aria-label', name.textContent);
+      const rng = document.createElement('input'); rng.type = 'range'; rng.setAttribute('aria-label', name.textContent);
+      const log = c.key === 'exposure', hi = log ? Math.min(c.max, 5e6) : c.max;
+      const unit = document.createElement('span'); unit.className = 'dim'; if (log) { name.textContent = 'Exposure (µs)'; top.append(unit) }
+      if (log) { rng.min = 0; rng.max = 1000; rng.step = 1 } else { rng.min = c.min; rng.max = hi }
+      const toR = v => log ? 1000 * Math.log(Math.max(v, 1) / c.min) / Math.log(hi / c.min) : v;
+      const fromR = r => log ? c.min * Math.pow(hi / c.min, r / 1000) : +r;
+      let pending = null, busy = false;
+      const live = async v => { pending = v; if (busy) return; busy = true; while (pending !== null) { const p = pending; pending = null; await send(p, false) } busy = false };
+      num.onchange = () => num.value !== '' && send(+num.value, false);
+      rng.oninput = () => { const v = Math.round(fromR(+rng.value)); num.value = v; if (log) unit.textContent = fmtExp(v); live(v) };
+      top.append(num);
+      if (c.auto) {
+        const l = document.createElement('label'); l.className = 'check'; l.style.margin = 0; auto = document.createElement('input'); auto.type = 'checkbox';
+        auto.onchange = () => send(+num.value || c.default, auto.checked); l.append(auto, 'auto'); top.append(l);
+      }
+      box.append(top, rng);
+      box.update = v => {
+        if (auto) auto.checked = v.auto; num.disabled = rng.disabled = isAuto();
+        if (document.activeElement !== num) num.value = v.value;
+        if (!busy && !rng.matches(':active')) rng.value = toR(v.value);
+        if (log) unit.textContent = fmtExp(v.value);
+      };
+    }
+    box.sort = MAIN.indexOf(c.key);
+    (box.sort >= 0 ? $('ctls') : $('ctls2')).append(box);
+  }
+  $('ctls').append(...[...$('ctls').children].sort((a, b) => a.sort - b.sort));
+}
+
+// ---- ROI
+const maxW = b => Math.floor(info.width / b / 8) * 8, maxH = b => Math.floor(info.height / b / 2) * 2;
+function fields(force) {
+  if (force || !['x','y','w','h'].includes(document.activeElement?.id)) for (const k of ['x','y','w','h']) $(k).value = S.format[k];
+  $('kind').value = S.format.kind; $('bin').value = S.format.bin;
+}
+const roi = r => act('format', r);
+function line(horizontal, size) {
+  // Keep the thin ROI centred on what is currently read.
+  const f = S.format, b = f.bin;
+  $('sa').value = horizontal ? 'row' : 'col';
+  roi(horizontal ? { x:0, w:maxW(b), h:size, y:Math.max(0, Math.round(f.y + f.h / 2 - size / 2)) } : { y:0, h:maxH(b), w:size, x:Math.max(0, Math.round(f.x + f.w / 2 - size / 2)) });
+}
+$('apply').onclick = () => roi({ x:+$('x').value, y:+$('y').value, w:+$('w').value, h:+$('h').value });
+$('full').onclick = () => { const b = S.format.bin; roi({ x:0, y:0, w:maxW(b), h:maxH(b) }) };
+$('kind').onchange = e => roi({ kind:e.target.value });
+$('bin').onchange = e => roi({ bin:+e.target.value });
+
+// ---- status
+function metric(label, value, cls) { const d = document.createElement('div'), s = document.createElement('span'), b = document.createElement('b'); s.textContent = label; b.textContent = value; if (cls) b.className = cls; d.append(s, b); return d }
+// ---- positioning guides, kept in this browser
+const G = Object.assign({ on:false, cross:true, grid:'thirds', move:'none', lines:[] }, JSON.parse(localStorage.getItem('guides') || '{}'));
+const keep = () => localStorage.setItem('guides', JSON.stringify(G));
+/// Fraction of the sensor -> thousandths of the image shown
+function place(horizontal, p) {
+  const f = S.format, [x, y, w, h] = view;
+  return horizontal ? (p * info.height / f.bin - f.y - y) / h * 1000 : (p * info.width / f.bin - f.x - x) / w * 1000;
+}
+function guides() {
+  const show = G.on && view && S && !$('img').hidden && view[3] > 128;
+  $('overlay').toggleAttribute('hidden', !show); $('guides').classList.toggle('on', G.on); $('guidebox').hidden = !G.on; $('chip').hidden = !G.on || !show;
+  if (!show) { $('handles').replaceChildren(); return }
+  const L = [], line = (x1, y1, x2, y2, c) => L.push(`<line class="shade" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+  const h = (p, c) => { const y = place(true, p); if (y > 0 && y < 1000) line(0, y, 1000, y, c) }, v = (p, c) => { const x = place(false, p); if (x > 0 && x < 1000) line(x, 0, x, 1000, c) };
+  const d = G.grid === 'thirds' ? 3 : G.grid === 'fine' ? 12 : 1; for (let i = 1; i < d; i++) { h(i / d, 'grid'); v(i / d, 'grid') }
+  if (G.cross) { const x = place(false, .5), y = place(true, .5), k = view[2] / view[3]; line(x - 40, y, x + 40, y, 'cross'); line(x, y - 40 * k, x, y + 40 * k, 'cross') }
+  if (G.move !== 'none') {
+    // Movement of the subject, and the slit it needs
+    const x = place(false, .5), y = place(true, .5), k = view[2] / view[3];
+    if (G.move === 'h') { v(.5, 'slitline'); line(150, y, 850, y, 'move'); for (const [a, s] of [[150, 1], [850, -1]]) { line(a, y, a + 25 * s, y - 18 * k, 'move'); line(a, y, a + 25 * s, y + 18 * k, 'move') } }
+    else { h(.5, 'slitline'); line(x, 150, x, 850, 'move'); for (const [a, s] of [[150, 1], [850, -1]]) { line(x, a, x - 18, a + 25 * k * s, 'move'); line(x, a, x + 18, a + 25 * k * s, 'move') } }
+  }
+  for (const l of G.lines) (l.h ? h : v)(l.p, 'guide');
+  $('overlay').innerHTML = L.join('');
+  if (!$('handles').dataset.busy) $('handles').replaceChildren(...G.lines.map((l, i) => {
+    const b = document.createElement('button'), at = place(l.h, l.p) / 10; b.className = 'handle'; b.setAttribute('aria-label', (l.h ? 'Horizontal' : 'Vertical') + ' guide line, arrow keys move it');
+    b.hidden = at < 0 || at > 100; b.textContent = l.h ? '↕' : '↔'; Object.assign(b.style, l.h ? { left:0, top:at + '%' } : { top:0, left:at + '%' });
+    const move = p => { l.p = Math.min(1, Math.max(0, p)); keep(); guides() };
+    b.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); b.setPointerCapture(e.pointerId); $('handles').dataset.busy = 1 };
+    b.onpointermove = e => { e.stopPropagation(); if (!$('handles').dataset.busy) return; const [x, y] = at_(e), f = S.format, [vx, vy, vw, vh] = view; move(l.h ? (f.y + vy + y * vh) * f.bin / info.height : (f.x + vx + x * vw) * f.bin / info.width); const q = place(l.h, l.p) / 10 + '%'; l.h ? b.style.top = q : b.style.left = q };
+    b.onpointerup = b.onpointercancel = e => { e.stopPropagation(); delete $('handles').dataset.busy; guides() };
+    b.onkeydown = e => { const s = { ArrowUp:-1, ArrowLeft:-1, ArrowDown:1, ArrowRight:1 }[e.key]; if (s) { e.preventDefault(); move(l.p + s * (e.shiftKey ? .01 : .001)); $('handles').children[i]?.focus() } };
+    return b;
+  }));
+}
+const at_ = e => at(e);
+const seenTilt = [[], []];
+function tiltText() {
+  if (!G.on || !an) return;
+  const mirrored = [1, 2].includes(S.controls.flip?.value), out = [];
+  [0, 1].forEach(i => {
+    const t = an.tilt?.[i], q = seenTilt[i]; if (t == null) q.length = 0; else { q.push(t); if (q.length > 5) q.shift() }
+    if (!q.length) { out.push(null); return }
+    out.push([...q].sort((a, b) => a - b)[q.length >> 1] * (mirrored ? -1 : 1));
+  });
+  // What matters: the direction of the movement if it is known, otherwise the first one seen.
+  const main = G.move === 'v' ? 1 : G.move === 'h' ? 0 : out[0] != null ? 0 : 1, a = out[main];
+  const say = v => v == null ? 'none seen' : Math.abs(v) < .15 ? 'straight ✔' : `${n(Math.abs(v), 1)}° off, turn the camera ${v > 0 ? 'clockwise ↻' : 'counter-clockwise ↺'}`;
+  $('gtilt').innerHTML = ''; ['Horizontal lines: ', 'Vertical lines: '].forEach((s, i) => { const d = document.createElement('div'); d.textContent = s + say(out[i]); if (i !== main) d.className = 'dim'; $('gtilt').append(d) });
+  $('gtilt').append(Object.assign(document.createElement('div'), { className:'dim', textContent:'As seen from behind the camera. Rails, walls or a horizon must be in view.' }));
+  const c = $('chip'); c.textContent = a == null ? 'no straight line seen' : Math.abs(a) < .15 ? '0.0° ✔' : `${n(Math.abs(a), 1)}° ${a > 0 ? '↻' : '↺'}`; c.className = a == null ? 'dim' : Math.abs(a) < .15 ? 'ok' : '';
+}
+function guideUi() {
+  $('gcross').checked = G.cross; $('ggrid').value = G.grid; $('gmove').value = G.move;
+  $('gadvice').textContent = { none:'Say how the subject crosses the image to check the position of the camera.',
+    v:'✔ Good position: the slit is horizontal, so thin strips of rows give very high frame rates.',
+    h:'The slit has to be vertical (columns), which stays slow however thin it is. For speed, turn the camera by 90° so that the subject moves up or down in the image.' }[G.move];
+  if (prev && prev.level !== G.on) setPreview({ level:G.on });
+  guides();
+}
+$('guides').onclick = () => { G.on = !G.on; keep(); guideUi() };
+$('gcross').onchange = e => { G.cross = e.target.checked; keep(); guideUi() };
+$('ggrid').onchange = e => { G.grid = e.target.value; keep(); guideUi() };
+$('gmove').onchange = e => { G.move = e.target.value; keep(); guideUi() };
+$('gaddh').onclick = () => { G.lines.push({ h:true, p:.5 + .05 * (G.lines.length % 5) }); keep(); guides() };
+$('gaddv').onclick = () => { G.lines.push({ h:false, p:.5 + .05 * (G.lines.length % 5) }); keep(); guides() };
+$('gclear').onclick = () => { G.lines = []; keep(); guides() };
+
+let focusBest = 0, an = null;
+function status() {
+  const f = S.format, r = S.record, t = S.controls.temperature, p = S.controls.cooler_power, m = [];
+  m.push(metric('Frame rate', n(S.fps, S.fps < 100 ? 1 : 0) + ' fps'));
+  m.push(metric('Data rate', n(S.mb_s) + ' MB/s'));
+  m.push(metric('Median interval', n(S.interval_ms_p50, 2) + ' ms'));
+  m.push(metric('p99 interval', n(S.interval_ms_p99, 2) + ' ms'));
+  m.push(metric('Lost (USB)', n(S.dropped_sdk), S.dropped_sdk ? 'bad' : ''));
+  m.push(metric('Lost (buffer)', n(S.dropped_buffer), S.dropped_buffer ? 'bad' : ''));
+  const fill = S.buffer_used / Math.max(1, S.buffer_capacity) * 100;
+  m.push(metric('Buffer', n(fill) + ' %', fill > 60 ? 'bad' : ''));
+  if (t) m.push(metric('Sensor', n(t.value / 10, 1) + ' °C'));
+  if (p && S.controls.cooler_on?.value) m.push(metric('Cooler', n(p.value) + ' %'));
+  if (S.disk_free_gb != null) m.push(metric('Free disk', n(S.disk_free_gb) + ' GB', S.disk_free_gb < 5 ? 'bad' : ''));
+  if (an) { focusBest = Math.max(focusBest * .995, an.focus); m.push(metric('Sharpness (relative)', n(an.focus / (focusBest || 1) * 100) + ' %')) }
+  m.push(metric('ROI', f.w + '×' + f.h));
+  $('metrics').replaceChildren(...m);
+  for (const b of document.querySelectorAll('.ctl')) { const v = S.controls[b.dataset.key]; if (v) b.update(v) }
+  $('play').textContent = S.streaming ? 'Stop stream' : 'Start stream';
+  const busy = r.active || r.finishing;
+  $('rec').textContent = r.active ? 'Stop' : r.finishing ? 'Writing…' : 'Record'; $('rec').disabled = r.finishing; $('rec').className = r.active ? 'rec' : 'main';
+  $('photo').disabled = $('photodng').disabled = busy;
+  for (const k of ['x','y','w','h','kind','bin','apply','full']) $(k).disabled = r.active;
+  for (const b of document.querySelectorAll('#hl button, #vl button')) b.disabled = r.active;
+  $('recinfo').textContent = r.elapsed_s ? `${n(r.elapsed_s, 1)} s, ${n(r.received)} frames, ${n(r.written)} processed (${n(r.mb_written)} MB), ${n(r.lost)} lost` : '';
+  $('rk').disabled = busy; rate();
+  if (r.error && r.error !== status.err) fail(r.error); status.err = r.error;
+  if (S.error) fail(S.error);
+  if (status.busy && !busy) files(); status.busy = busy;
+  slit();
+}
+/// What the number of frames kept per second gives with the current camera rate.
+function rate() {
+  const k = +$('rk').value, i = $('rkinfo'); i.hidden = !(k > 0 && S?.fps > 0); if (i.hidden) return;
+  const x = S.fps / k, whole = Math.round(x), even = Math.abs(x - whole) < .02 * x, f = v => n(v, v < 100 ? 1 : 0);
+  i.textContent = x < 1.01 ? `The camera gives ${f(S.fps)} fps with these settings: every frame is kept.`
+    : `Camera at ${f(S.fps)} fps: 1 frame kept out of ${even ? whole : 'about ' + n(x, 1)}.` + (!even && x < 4 ? ` The gaps will be uneven; ${f(S.fps / whole)} would be regular.` : '');
+}
+$('rk').value = localStorage.getItem('fps-kept') ?? ''; $('rk').oninput = () => { localStorage.setItem('fps-kept', $('rk').value); rate() };
+function hist() {
+  const c = $('hist'), g = c.getContext('2d'), h = an.hist; g.clearRect(0, 0, c.width, c.height);
+  const top = Math.max(1, ...h.flatMap(x => x.slice(1, 255))), col = h.length === 3 ? ['#ff6b5e', '#6fc48a', '#6aa7ff'] : ['#d5d7da'];
+  g.globalCompositeOperation = 'lighter';
+  h.forEach((v, i) => { g.strokeStyle = col[i]; g.beginPath(); v.forEach((y, x) => { const px = x / 255 * c.width, py = c.height - Math.min(1, Math.sqrt(y / top)) * (c.height - 4); x ? g.lineTo(px, py) : g.moveTo(px, py) }); g.stroke() });
+  $('sat').textContent = `Saturated pixels: ${n(an.saturated_pct, 1)} %`; $('sat').className = an.saturated_pct > 1 ? 'bad' : 'dim';
+}
+
+// ---- image
+function layout() {
+  const i = $('img'); if (!view || i.hidden) return;
+  const [, , vw, vh] = view, W = $('stage').clientWidth - 2, H = Math.max(260, innerHeight - 260), k = Math.min(W / vw, H / vh, prev?.zoom ? 1.5 : 1e9);
+  // Very thin ROIs are stretched so that they stay visible.
+  i.style.width = Math.max(100, Math.round(vw * k)) + 'px'; i.style.height = Math.max(100, Math.round(vh * k)) + 'px'; slit(); guides();
+}
+function slit() {
+  const el = $('slit'), show = slitOn && $('rf').value === 'slitscan' && view && !$('img').hidden; el.hidden = !show; if (!show) return;
+  const i = $('img'), row = $('sa').value === 'row', across = row ? S.format.h : S.format.w, size = Math.min(+$('ss').value || across, across);
+  const pos = $('sp').value === '' ? Math.floor(across / 2) : +$('sp').value, start = Math.min(Math.max(0, pos - Math.floor(size / 2)), across - size);
+  const [x, y, w, h] = view, a = (start - (row ? y : x)) / (row ? h : w), len = size / (row ? h : w);
+  if (a + len < 0 || a > 1) { el.hidden = true; return }
+  const px = (v, full) => Math.round(v * full) + 'px';
+  const A = Math.max(0, a), L = Math.min(1, a + len) - A;
+  Object.assign(el.style, row ? { left:0, width:'100%', top:px(A, i.clientHeight), height:Math.max(1, L * i.clientHeight) + 'px' } : { top:0, height:'100%', left:px(A, i.clientWidth), width:Math.max(1, L * i.clientWidth) + 'px' });
+  el.style.opacity = L > .1 ? .15 : .8;
+}
+let drag = null;
+const at = e => { const b = $('img').getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))] };
+$('wrap').onpointerdown = e => { if (!view || e.button) return; drag = at(e); $('wrap').setPointerCapture(e.pointerId); e.preventDefault() };
+$('wrap').onpointermove = e => { if (!drag || picking) return; const p = at(e); Object.assign($('sel').style, { left:Math.min(p[0], drag[0]) * 100 + '%', top:Math.min(p[1], drag[1]) * 100 + '%', width:Math.abs(p[0] - drag[0]) * 100 + '%', height:Math.abs(p[1] - drag[1]) * 100 + '%' }); $('sel').hidden = false };
+$('wrap').onpointercancel = () => { drag = null; $('sel').hidden = true };
+$('wrap').onpointerup = e => {
+  if (!drag) return; const a = drag, b = at(e), [vx, vy, vw, vh] = view, f = S.format; drag = null; $('sel').hidden = true;
+  if (picking) { picking = false; setPreview({ zoom:[(vx + b[0] * vw) / f.w, (vy + b[1] * vh) / f.h] }); return }
+  const w = Math.abs(a[0] - b[0]) * vw, h = Math.abs(a[1] - b[1]) * vh; if (w < 8 && h < 8 || Math.abs(a[0] - b[0]) < .01) return;
+  if (S.record.active) return fail("Stop the recording before changing the ROI");
+  if (prev.zoom) setPreview({ zoom:null });
+  roi({ x:Math.round(f.x + vx + Math.min(a[0], b[0]) * vw), y:Math.round(f.y + vy + Math.min(a[1], b[1]) * vh), w:Math.round(w), h:Math.round(h) });
+};
+async function setPreview(c) { const r = await api('preview', { ...prev, ...c }); if (r) prev = r; previewUi() }
+function previewUi() { $('zoom').classList.toggle('on', !!prev.zoom || picking); $('zoom').textContent = picking ? 'Click the image' : prev.zoom ? 'Full view' : 'Zoom 1:1'; $('stretch').classList.toggle('on', prev.stretch); $('pf').value = prev.fps; $('pw').value = prev.max_w }
+$('zoom').onclick = () => { if (prev.zoom) setPreview({ zoom:null }); else { picking = !picking; previewUi() } };
+$('stretch').onclick = () => setPreview({ stretch:!prev.stretch });
+$('pf').onchange = e => setPreview({ fps:+e.target.value || 15 }); $('pw').onchange = e => setPreview({ max_w:+e.target.value || 1280 });
+$('slitshow').onclick = () => { slitOn = !slitOn; $('slitshow').classList.toggle('on', slitOn); slit() };
+$('play').onclick = () => act(S.streaming ? 'stop' : 'start', {});
+
+// ---- recording
+const opt = id => $(id).value === '' ? null : +$(id).value;
+function record(extra) {
+  const b = { format:$('rf').value, name:$('rn').value, duration_s:opt('rd'), frames:opt('rc'), fps:opt('rk'),
+    slit:{ axis:$('sa').value, pos:opt('sp'), pos_end:opt('se'), size:opt('ss') ?? 1, time:$('st').value, ext:$('sx').value }, ...extra };
+  if (b.format === 'slitscan') b.dry_run = $('dry').checked; else delete b.slit;
+  $('stripbox').hidden = b.format !== 'slitscan'; if (b.format === 'slitscan') $('strip').removeAttribute('src');
+  return act('record', b);
+}
+$('rec').onclick = () => S.record.active ? act('record/stop', {}) : record({});
+$('photo').onclick = () => record({ format:'png', frames:1, duration_s:null, fps:null }); $('photodng').onclick = () => record({ format:'dng', frames:1, duration_s:null, fps:null });
+$('rf').onchange = () => { $('slitopts').hidden = $('rf').value !== 'slitscan'; slit() };
+for (const k of ['sa','ss','sp']) $(k).oninput = slit;
+async function files() {
+  const l = await api('files'); if (!l) return;
+  $('files').replaceChildren(...l.map(f => { const li = document.createElement('li'), s = document.createElement('span'); s.className = 'dim'; let a;
+    const link = (path, text) => { const l = document.createElement('a'); l.href = '/files/' + path.split('/').map(encodeURIComponent).join('/'); l.textContent = l.title = text; l.target = '_blank'; return l };
+    const size = f.size > 1e6 ? n(f.size / 1e6, 1) + ' MB' : n(f.size / 1e3, 1) + ' kB', one = f.count === 1 ? f.files[0] : null;
+    if (f.dir && !one) { a = document.createElement('span'); a.textContent = a.title = f.name + '/'; s.textContent = f.count + ' files, ' + size } else { a = link(one ? f.name + '/' + one : f.name, f.name); s.textContent = (one ? one.split('.').pop() + ', ' : '') + size }
+    li.append(a, s);
+    const movie = /\.(ser|mp4|mov|mkv)$/, id = one ? movie.test(one) && f.name + '/' + one : f.dir ? f.count > 1 && /^frame_/.test(f.files[0]) && f.name : movie.test(f.name) && f.name;
+    if (id) { const o = document.createElement('a'); o.href = '/studio#' + encodeURIComponent('0/' + id); o.textContent = 'Studio'; o.title = 'Make a slitscan from it'; li.append(o) }
+    return li }));
+}
+$('filesbox').ontoggle = files;
+
+// ---- link
+function show(img, blob, then) { const u = URL.createObjectURL(blob); img.onload = () => { URL.revokeObjectURL(u); then?.() }; img.src = u }
+function connect() {
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { $('link').textContent = ''; load() };
+  ws.onclose = () => { $('link').textContent = 'connection lost, retrying…'; setTimeout(connect, 1500) };
+  ws.onmessage = e => {
+    if (!info) return;
+    if (typeof e.data === 'string') { const j = JSON.parse(e.data); S = j.status; an = j.analysis.hist.length ? j.analysis : null; if (an) { if (String(view) !== String(an.view)) focusBest = 0; view = an.view; hist(); tiltText() } status(); fields(); return }
+    const kind = new Uint8Array(e.data, 0, 1)[0], blob = new Blob([new Uint8Array(e.data, 1)], { type:'image/jpeg' });
+    if (kind === 1) { $('stripbox').hidden = false; show($('strip'), blob) } else show($('img'), blob, () => { $('img').hidden = false; $('empty').hidden = true; layout() });
+  };
+}
+async function load() {
+  const j = await api('state'); if (!j) return; const first = !info;
+  info = j.info; S = j.status; prev = j.preview; $('out').textContent = 'Folder: ' + j.out;
+  if (first) {
+    $('cam').textContent = info.name; document.title = info.name + ' – slitcam'; $('sim').hidden = !info.simulated;
+    for (const c of j.caps) caps[c.key] = c; buildControls();
+    const names = { raw8:'RAW 8-bit', raw16:'RAW 16-bit', rgb24:'RGB 24-bit', y8:'Grey 8-bit' };
+    $('kind').append(...info.kinds.map(k => new Option(names[k], k))); $('bin').append(...info.bins.map(b => new Option(b + '×' + b, b)));
+    for (const s of [2, 4, 8, 16, 32, 64, 128, 480, 1080]) { const b = document.createElement('button'); b.textContent = s; b.onclick = () => line(true, s); $('hl').append(b) }
+    for (const s of [16, 32, 64, 128]) { const b = document.createElement('button'); b.textContent = s; b.onclick = () => line(false, s); $('vl').append(b) }
+  }
+  previewUi(); status(); fields(true); guideUi();
+}
+addEventListener('resize', layout);
+connect();
+</script>
+</body>
+</html>

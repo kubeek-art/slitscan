@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio – slitcam</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<style>
+body { grid-template-columns:250px minmax(0,1fr) 350px }
+#side { border-left:0; border-right:1px solid var(--line); padding:14px 10px }
+#side input { margin:10px 0 }
+#side .tabs { flex-wrap:wrap; gap:1px } #side .tabs a { padding:3px 6px; font-size:13px }
+.set { display:grid; grid-template-columns:72px minmax(0,1fr); gap:9px; width:100%; text-align:left; background:none; border:1px solid transparent; padding:5px; align-items:center }
+.set:hover { background:#25282c } .set[aria-pressed=true] { border-color:var(--accent); background:#2b2820 }
+.set img { width:72px; height:44px; object-fit:cover; background:#0c0d0e; border-radius:3px }
+.set b { display:block; font-weight:500; font-size:13px; overflow-wrap:anywhere; line-height:1.25 }
+.set span { font-size:12px; color:var(--dim) }
+#frame { position:relative; touch-action:none; cursor:crosshair; line-height:0; margin:auto; background:#0c0d0e }
+#frame img { width:100%; height:100%; display:block; user-select:none; -webkit-user-drag:none }
+.view { background:#0c0d0e; border-radius:6px; padding:0; display:flex; justify-content:center; overflow:hidden }
+.mark { position:absolute; pointer-events:none; background:#e8a33d55; outline:1px solid var(--accent) }
+.mark.to { background:#6aa7ff44; outline-color:#6aa7ff }
+.mark i { position:absolute; font:600 11px/1 system-ui; background:var(--accent); color:#1a1405; padding:2px 4px; border-radius:3px; left:2px; top:2px; white-space:nowrap }
+.mark.to i { background:#6aa7ff; top:20px }
+.time { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; margin:8px 0 }
+#used { height:6px; background:#2a2d32; border-radius:3px; position:relative; margin:0 8px } #used div { position:absolute; top:0; bottom:0; background:var(--accent); border-radius:3px; min-width:2px }
+#preview { max-width:100%; display:block }
+h2 { font-size:13px; margin:16px 0 8px }
+.bar { height:5px; background:#2a2d32; border-radius:3px; overflow:hidden } .bar div { height:100%; background:var(--accent) }
+.job { font-size:13px; margin:8px 0 } .job .row { justify-content:space-between; align-items:center; margin:2px 0 } .job button { padding:2px 8px }
+#results { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px }
+.res { background:var(--panel); border:1px solid var(--line); border-radius:6px; overflow:hidden; font-size:12px }
+.res > a { display:block; background:#0c0d0e } .res img { width:100%; height:110px; object-fit:contain; display:block }
+.res > div { padding:8px } .res b { font-weight:500; overflow-wrap:anywhere; display:block } .res .row { margin:6px 0 0 } .res button { padding:3px 8px; font-size:12px }
+.recipe { display:flex; gap:6px; align-items:center; margin:3px 0 } .recipe label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis } .recipe button { padding:2px 8px }
+.hint { color:var(--dim); font-size:12px; margin:6px 0 }
+@media (max-width:1150px) { body { grid-template-columns:200px minmax(0,1fr) 310px } }
+@media (max-width:900px) { #side { border:0; max-height:45vh; overflow-y:auto } }
+</style>
+</head>
+<body>
+<aside id="side">
+  <nav class="tabs" aria-label="Sections"><a href="/" id="camtab">Camera</a><a href="/studio" aria-current="page">Studio</a><a href="/captures">Captures</a><a href="/results">Results</a></nav>
+  <input type="text" id="find" placeholder="Filter sets" aria-label="Filter sets">
+  <div id="sets"></div>
+  <div class="row"><button id="favs" aria-pressed="false">★ Favourites</button><button id="rescan">Refresh</button></div>
+</aside>
+<main>
+  <header><h1 id="title">Choose a set</h1><span id="meta" class="dim"></span></header>
+  <div id="work" hidden>
+    <div class="bar" id="loadbar"><div></div></div>
+    <div class="view" style="margin-top:6px"><div id="frame"><img id="img" alt="Frame of the set"><div id="to" class="mark to" hidden><i>end</i></div><div id="from" class="mark" hidden><i>slit</i></div></div></div>
+    <div class="time"><input type="range" id="at" min="0" value="0" aria-label="Frame shown"><div id="used"><div></div></div></div>
+    <div class="row" style="align-items:center"><button id="starthere">Start here</button><button id="endhere">End here</button><span id="atlabel" class="dim"></span></div>
+    <h2>Preview <span id="pinfo" class="dim" style="font-weight:400"></span></h2>
+    <div class="view" id="pview"><img id="preview" alt="Preview of the result" hidden></div>
+    <div class="dim" id="pnote"></div>
+  </div>
+  <div id="none" class="dim">
+    <p>A set is a video, a folder of images or a SER recording. Recordings made with the camera appear here by themselves.</p>
+    <p>To add your own footage, from any device, start slitcam with its folder: <code>slitcam serve --library /path/to/folder</code></p>
+  </div>
+  <div id="resbox" hidden><h2>Results of this set <a id="allres" href="/results" style="color:var(--accent);font-weight:400;margin-left:8px">all results</a></h2><div class="hint" id="outdir"></div><div id="results"></div></div>
+</main>
+<aside id="settings">
+  <details open><summary>Result</summary>
+    <label>Type<select id="mode"><option value="slitscan">Slitscan</option><option value="average">Merged frames</option><option value="frames">Separate frames (export)</option></select></label>
+  </details>
+  <details open><summary>Frames</summary>
+    <div class="grid2">
+      <label>First<input type="number" id="start" min="0" value="0"></label>
+      <label>Last<input type="number" id="end" min="0" placeholder="last"></label>
+      <label>Keep one frame out of<input type="number" id="step" min="1" value="1"></label>
+      <label data-for="slitscan">Repeat the sequence<input type="number" id="repeat" min="1" max="1000" value="1"></label>
+    </div>
+    <label class="check" data-for="slitscan"><input type="checkbox" id="reverse"><span id="revlabel">Reverse the order</span></label>
+  </details>
+  <details open data-for="slitscan"><summary>Slit</summary>
+    <label style="margin-bottom:8px">Proportions<select id="fit"><option value="off">fixed number of pixels per frame</option><option value="steady">real, subject at constant speed</option><option value="follow">real, following speed changes</option></select></label>
+    <div id="fitbox" hidden>
+      <div id="fitinfo" class="hint" role="status"></div>
+      <canvas id="fitplot" width="310" height="50" style="width:100%" hidden title="Speed over time" role="img" aria-label="Speed over time"></canvas>
+      <label>Speed, if it cannot be measured (px per frame, negative = left or up)<input type="number" id="speed" step="0.1" placeholder="measured"></label>
+      <div class="row"><button id="passage" hidden>Keep only the passage</button></div>
+    </div>
+    <div class="grid2">
+      <label>Orientation<select id="axis"><option value="col">vertical</option><option value="row">horizontal</option></select></label>
+      <label>Direction of time<select id="time"><option value="auto">natural</option><option value="x">left → right</option><option value="y">top → bottom</option></select></label>
+      <label id="sizelabel">Pixels taken per frame<input type="number" id="size" min="0" value="1"></label>
+      <label>Position<input type="number" id="pos" min="0" placeholder="centre"></label>
+    </div>
+    <div class="row"><button id="whole">Whole frame</button><button id="centre">Centre</button></div>
+    <div class="row"><button id="suggest">Measure the right number of pixels</button></div>
+    <label class="check" id="movingbox"><input type="checkbox" id="moving"> Moving slit</label>
+    <label id="endbox" hidden>Position at the end<input type="number" id="pos_end" min="0"></label>
+    <div class="hint" id="slithint"></div>
+  </details>
+  <details open data-for="average"><summary>Merge</summary>
+    <label>Method<select id="merge"><option value="mean">Mean (long exposure)</option><option value="median">Median (removes what moves)</option><option value="max">Brightest (light trails)</option><option value="min">Darkest</option></select></label>
+    <label style="margin-top:8px">Blur of each frame (px, 1 = none)<input type="number" id="blur" min="1" value="1"></label>
+  </details>
+  <details data-for="slitscan average"><summary>Little planet</summary>
+    <label class="check"><input type="checkbox" id="planet"> Also save the planet projection</label>
+    <div class="grid2">
+      <label>Side (px)<input type="number" id="psize" min="16" max="20000" placeholder="auto"></label>
+      <label>Rotation (°)<input type="number" id="protate" value="0" step="5"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="ptunnel"> Tunnel: top at the centre</label>
+  </details>
+  <details open><summary>Output</summary>
+    <div class="grid2">
+      <label>File<select id="ext"><option value="png">PNG</option><option value="tiff">TIFF</option><option value="jpg">JPEG</option></select></label>
+      <label>JPEG quality<input type="number" id="quality" min="1" max="100" value="95"></label>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="main" id="render" disabled>Render full quality</button></div>
+    <div id="jobs" role="status"></div>
+  </details>
+  <details open><summary>Recipes</summary>
+    <div class="row" style="flex-wrap:nowrap"><input type="text" id="rname" maxlength="60" placeholder="Name" aria-label="Recipe name"><button id="save">Save</button></div>
+    <div id="recipes"></div>
+    <button id="batch" hidden>Render checked recipes</button>
+    <div class="hint">Recipes work with any set. Checked ones are rendered together, in a single read of the source.</div>
+  </details>
+</aside>
+<div id="msg" role="alert" hidden></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const n = (v, d = 0) => v == null ? '–' : v.toLocaleString('en-US', { maximumFractionDigits:d });
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e };
+let ready = false, sets = [], set = null, recipes = {}, results = [], checked = new Set(), playhead = 0;
+
+let msgTimer;
+function fail(t) { $('msg').textContent = t; $('msg').hidden = false; clearTimeout(msgTimer); msgTimer = setTimeout(() => $('msg').hidden = true, 8000) }
+async function call(path, body) {
+  try {
+    const r = await fetch('/api/' + path, body === undefined ? {} : { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) });
+    if (r.ok) return r;
+    const t = await r.text(); let m = t; try { m = JSON.parse(t).error } catch {}
+    fail(m || r.statusText);
+  } catch { fail('slitcam is not responding') }
+  return null;
+}
+const api = async (path, body) => { const r = await call(path, body); return r && r.json() };
+/// Runs `f` again only once the previous run is over, with the latest state.
+function latest(f) { let busy = false, again = false; return async () => { if (busy) { again = true; return } busy = true; do { again = false; await f() } while (again); busy = false } }
+
+// ---- recipe <-> form
+const num = (id, def = null) => $(id).value === '' ? def : Math.max(0, Math.round(+$(id).value));
+let motion = null, motionKey = '';
+const keyOf = () => [set?.id, $('axis').value, $('pos').value, num('start', 0), num('end')].join('|');
+function curve() {
+  if ($('fit').value === 'off') return [];
+  if ($('speed').value !== '') return [[0, +$('speed').value]];
+  return motion?.curve && motionKey === keyOf() ? motion.curve : [];
+}
+function recipe() {
+  return { mode:$('mode').value, start:num('start', 0), end:num('end'), step:num('step', 1), reverse:$('reverse').checked, repeat:num('repeat', 1),
+    axis:$('axis').value, pos:num('pos'), pos_end:$('moving').checked && $('fit').value === 'off' ? num('pos_end') : null, size:num('size', 1), fit:$('fit').value, curve:curve(), time:$('time').value,
+    merge:$('merge').value, blur:num('blur', 1), planet:$('planet').checked ? planet() : null, ext:$('ext').value, quality:num('quality', 95) };
+}
+const planet = () => ({ size:num('psize'), rotate:+$('protate').value || 0, tunnel:$('ptunnel').checked });
+function fill(r) {
+  for (const k of ['mode','start','end','step','repeat','axis','pos','size','time','merge','blur','ext','quality']) $(k).value = r[k] ?? '';
+  $('fit').value = r.fit ?? 'off'; const c = r.curve ?? []; $('speed').value = c.length === 1 ? c[0][1] : '';
+  if (c.length > 1) { motion = { curve:c }; motionKey = keyOf() }
+  $('reverse').checked = r.reverse; $('moving').checked = r.pos_end != null; $('pos_end').value = r.pos_end ?? '';
+  $('planet').checked = !!r.planet; if (r.planet) { $('psize').value = r.planet.size ?? ''; $('protate').value = r.planet.rotate; $('ptunnel').checked = r.planet.tunnel }
+  changed();
+}
+const across = () => $('axis').value === 'row' ? set.h : set.w;
+function changed() {
+  const mode = $('mode').value;
+  for (const e of document.querySelectorAll('[data-for]')) e.hidden = !e.dataset.for.split(' ').includes(mode);
+  const fit = $('fit').value !== 'off';
+  $('fitbox').hidden = !fit; $('sizelabel').hidden = $('whole').hidden = $('suggest').hidden = $('movingbox').hidden = $('slithint').hidden = fit;
+  $('revlabel').textContent = fit ? 'Mirror the image' : 'Reverse the order'; $('endbox').hidden = fit || !$('moving').checked;
+  if (!set) return;
+  const a = $('start').value === '' ? 0 : +$('start').value, b = $('end').value === '' ? set.frames - 1 : Math.min(+$('end').value, set.frames - 1), all = Math.max(1, set.frames - 1);
+  Object.assign($('used').firstChild.style, { left:Math.min(100, a / all * 100) + '%', width:Math.max(0, b - a) / all * 100 + '%' });
+  $('sizelabel').firstChild.textContent = `Pixels taken, out of ${across()}`;
+  const step = num('step', 1);
+  $('slithint').textContent = step > 1 ? `Keeping 1 frame out of ${step}: take ${step} times more pixels to keep the same proportions.` : 'If the subject looks squeezed, take more pixels per frame; if it repeats itself, take fewer.';
+  marks(); preview();
+}
+for (const e of $('settings').querySelectorAll('input, select')) if (e.id !== 'rname') e.addEventListener('input', changed);
+$('moving').addEventListener('input', () => { if ($('moving').checked && $('pos_end').value === '' && set) { $('pos').value = 0; $('pos_end').value = across() - 1; changed() }
+  else if (!$('moving').checked && num('pos') === 0) { $('pos').value = $('pos_end').value = ''; changed() } });
+$('axis').addEventListener('input', () => { $('pos').value = ''; if ($('moving').checked) { $('pos').value = 0; $('pos_end').value = across() - 1 } changed() });
+$('whole').onclick = () => { $('size').value = 0; $('pos').value = ''; changed() };
+$('centre').onclick = () => { $('pos').value = ''; changed() };
+
+// ---- frame and slit
+function marks() {
+  const fit = $('fit').value !== 'off', on = $('mode').value === 'slitscan', full = across(), size = fit ? Math.max(1, Math.round(Math.abs(info?.size ?? 1))) : Math.min(num('size', 1) || full, full), row = $('axis').value === 'row';
+  const place = (e, pos) => {
+    const at = Math.min(Math.max(0, pos - Math.floor(size / 2)), full - size) / full * 100, len = size / full * 100;
+    Object.assign(e.style, row ? { left:0, width:'100%', top:at + '%', height:`max(1px, ${len}%)` } : { top:0, height:'100%', left:at + '%', width:`max(1px, ${len}%)` });
+  };
+  place($('from'), num('pos') ?? Math.floor(full / 2)); place($('to'), num('pos_end') ?? 0);
+  $('from').hidden = !on; $('to').hidden = !on || fit || !$('moving').checked; $('from').firstChild.textContent = $('moving').checked ? 'start' : 'slit';
+}
+let moved = null;
+function drag(e) {
+  const b = $('frame').getBoundingClientRect(), row = $('axis').value === 'row';
+  const v = row ? (e.clientY - b.top) / b.height : (e.clientX - b.left) / b.width, pos = Math.round(Math.min(1, Math.max(0, v)) * (across() - 1));
+  if (!moved) moved = $('moving').checked && Math.abs(pos - (num('pos_end') ?? 0)) < Math.abs(pos - (num('pos') ?? across() / 2)) ? 'pos_end' : 'pos';
+  $(moved).value = pos; changed();
+}
+$('frame').onpointerdown = e => { if (e.button || $('mode').value !== 'slitscan') return; moved = null; $('frame').setPointerCapture(e.pointerId); $('frame').dataset.on = 1; drag(e); e.preventDefault() };
+$('frame').onpointermove = e => { if ($('frame').dataset.on) drag(e) };
+$('frame').onpointerup = $('frame').onpointercancel = () => delete $('frame').dataset.on;
+function layout() {
+  if (!set) return;
+  const W = $('work').clientWidth, H = Math.max(200, innerHeight * .42), k = Math.min(W / set.w, H / set.h);
+  // Thin scans are stretched, otherwise their few lines could not be seen.
+  $('frame').style.width = Math.max(90, Math.round(set.w * k)) + 'px'; $('frame').style.height = Math.max(90, Math.round(set.h * k)) + 'px';
+  sizePreview();
+}
+addEventListener('resize', layout);
+let shown = -1;
+const showFrame = latest(async () => {
+  const want = playhead, id = set.id;
+  $('atlabel').textContent = `Frame ${n(want)} of ${n(set.frames - 1)}` + (set.fps ? `, ${n(want / set.fps, 2)} s` : '');
+  if (shown === want) return;
+  const r = await call(`studio/frame?set=${encodeURIComponent(id)}&i=${want}`); if (!r || r.status === 204 || set.id !== id) return;
+  shown = want; put($('img'), await r.blob());
+});
+function put(img, blob) { const u = URL.createObjectURL(blob); img.onload = () => URL.revokeObjectURL(u); img.src = u; img.hidden = false }
+$('at').oninput = () => { playhead = +$('at').value; showFrame() };
+$('starthere').onclick = () => { $('start').value = playhead; if (num('end') !== null && num('end') < playhead) $('end').value = ''; changed() };
+$('endhere').onclick = () => { $('end').value = playhead; if (num('start', 0) > playhead) $('start').value = 0; changed() };
+
+// ---- preview
+let info = null;
+const preview = latest(async () => {
+  if (!set) return;
+  if ($('mode').value === 'frames') { $('preview').hidden = true; $('pinfo').textContent = ''; $('pnote').textContent = 'The selected frames will be saved as separate files.'; return }
+  if ($('mode').value === 'slitscan' && $('fit').value !== 'off' && !curve().length && !await measure()) { $('preview').hidden = true; $('pinfo').textContent = $('pnote').textContent = ''; return }
+  const id = set.id, r = await call('studio/preview', { set:id, recipe:recipe() });
+  if (!r || set.id !== id) return;
+  info = JSON.parse(r.headers.get('x-slitcam-info')); put($('preview'), await r.blob());
+  $('pinfo').textContent = `${n(info.w)} × ${n(info.h)} px from ${n(info.frames)} frames` + (info.planet ? `, planet ${n(info.planet)} × ${n(info.planet)} px` : '');
+  $('pnote').textContent = 'Approximate and reduced: the render uses the full resolution.'; sizePreview();
+});
+/// Speed of the subject for the current settings. True when it is known.
+async function measure() {
+  const key = keyOf(), id = set.id;
+  if (motionKey === key && motion) { showMotion(); return !!motion.curve }
+  if (!ready) { $('fitinfo').textContent = 'The speed will be measured when the set is loaded.'; $('fitplot').hidden = $('passage').hidden = true; return false }
+  $('fitinfo').textContent = 'Measuring…';
+  const r = await fetch('/api/studio/measure', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ set:id, recipe:{ mode:'slitscan', axis:$('axis').value, pos:num('pos'), start:num('start', 0), end:num('end') } }) }).then(r => r.json()).catch(() => ({ error:'slitcam is not responding' }));
+  if (set?.id !== id || key !== keyOf()) return false; // another preview is on its way
+  motion = r; motionKey = key; showMotion(); return !!r.curve;
+}
+function showMotion() {
+  const m = motion, c = $('fitplot'), row = $('axis').value === 'row';
+  c.hidden = !m.curve || m.curve.length < 2; $('passage').hidden = true;
+  if (m.error) { $('fitinfo').textContent = 'Not measured: ' + m.error; return }
+  if (m.speed == null) { $('fitinfo').textContent = 'Speed measured for this result.' } else {
+    const way = m.speed > 0 ? (row ? 'down' : 'to the right') : (row ? 'up' : 'to the left'), [a, b] = m.range.map(Math.abs).sort((a, b) => a - b);
+    $('fitinfo').textContent = `The subject moves ${way} by ${n(Math.abs(m.speed), 2)} px per frame (${n(a, 1)} to ${n(b, 1)}).` + (Math.abs(m.tilt) > .5 ? ` It crosses the slit ${n(Math.abs(m.tilt), 1)}° off the perpendicular: straighten the camera next time.` : '') + (m.found < .3 ? ' Few measurements succeeded: check the preview.' : '');
+    const last = num('end') ?? set.frames - 1; $('passage').hidden = (m.passage[1] - m.passage[0]) > (last - num('start', 0)) * .95;
+  }
+  if (c.hidden) return;
+  const g = c.getContext('2d'), top = Math.max(...m.curve.map(p => Math.abs(p[1]))) * 1.1, x0 = m.curve[0][0], x1 = m.curve.at(-1)[0];
+  g.clearRect(0, 0, c.width, c.height); g.strokeStyle = '#e8a33d'; g.lineWidth = 1.5; g.beginPath();
+  m.curve.forEach((p, i) => { const x = (p[0] - x0) / (x1 - x0) * c.width, y = c.height - 2 - Math.abs(p[1]) / top * (c.height - 4); i ? g.lineTo(x, y) : g.moveTo(x, y) }); g.stroke();
+}
+$('passage').onclick = () => { const [a, b] = motion.passage; $('start').value = a; $('end').value = b; changed() };
+$('suggest').onclick = async () => { if (!set) return; await measure(); if (motion?.speed == null) return fail(motion?.error ?? 'The set is still loading'); $('size').value = Math.max(1, Math.round(Math.abs(motion.speed) * num('step', 1))); $('reverse').checked = motion.speed > 0; changed() };
+function sizePreview() {
+  if (!info) return; const w = info.planet || info.w, h = info.planet || info.h, W = $('pview').clientWidth, H = Math.max(220, innerHeight * .5), k = Math.min(W / w, H / h);
+  // Real proportions, unless the image would become a line.
+  $('preview').style.width = Math.max(60, w * k) + 'px'; $('preview').style.height = Math.max(60, h * k) + 'px';
+}
+
+// ---- sets
+const bytes = b => b > 1e9 ? n(b / 1e9, 1) + ' GB' : n(b / 1e6, 1) + ' MB';
+const KIND = { video:'video', images:'images', ser:'SER' };
+function drawSets() {
+  const q = $('find').value.toLowerCase(), l = sets.filter(s => s.usable && (!favs || s.favorite) && `${s.label ?? ''} ${s.name}`.toLowerCase().includes(q)).sort((a, b) => b.favorite - a.favorite);
+  $('sets').replaceChildren(...l.map(s => {
+    const img = el('img', { loading:'lazy', alt:'', src:'/api/studio/thumb?set=' + encodeURIComponent(s.id) }); img.onerror = () => img.style.visibility = 'hidden';
+    const b = el('button', { className:'set', title:s.name }, img, el('div', {}, el('b', { textContent:(s.favorite ? '★ ' : '') + (s.label ?? s.name) }), el('span', { textContent:(s.images ? n(s.images) + ' ' : '') + KIND[s.kind] + ', ' + bytes(s.bytes) })));
+    b.setAttribute('aria-pressed', set?.id === s.id); b.onclick = () => open(s.id); return b;
+  }));
+  if (!l.length) $('sets').append(el('p', { className:'dim', textContent:sets.length ? 'No set matches.' : 'No set yet.' }));
+}
+async function loadSets() { const l = await api('studio/sets'); if (l) { sets = l; drawSets() } }
+let favs = false; $('favs').onclick = () => { favs = !favs; $('favs').classList.toggle('on', favs); $('favs').setAttribute('aria-pressed', favs); drawSets() };
+$('find').oninput = drawSets; $('rescan').onclick = loadSets;
+async function open(id) {
+  if (set?.id === id) return;
+  $('title').textContent = 'Opening…'; $('meta').textContent = '';
+  const s = await api('studio/open', { set:id });
+  if (!s) { $('title').textContent = set ? name(set.id) : 'Choose a set'; return }
+  set = s; ready = s.finished; motion = null; motionKey = ''; shown = -1; info = null; $('img').hidden = true; $('preview').hidden = true; history.replaceState(null, '', '#' + encodeURIComponent(id));
+  $('title').textContent = name(id); $('meta').textContent = `${s.w} × ${s.h}, ${n(s.frames)} frames` + (s.fps ? `, ${n(s.fps, 2)} fps` : '') + (s.deep ? ', 16-bit' : '');
+  $('work').hidden = false; $('none').hidden = true; $('render').disabled = false;
+  playhead = Math.floor(s.frames / 2); $('at').max = s.frames - 1; $('at').value = playhead;
+  // Settings of the last result made from this set, otherwise something sensible.
+  const last = results.find(r => r.set === id && r.recipe), thin = s.h * 8 < s.w ? 'row' : 'col', scan = Math.min(s.w, s.h) <= 128;
+  layout();
+  fill(last ? last.recipe : { mode:'slitscan', start:0, step:1, repeat:1, axis:thin, size:scan ? 0 : 1, time:'auto', merge:'mean', blur:1, ext:'png', quality:95 });
+  drawSets(); drawRecipes(); drawResults(); showFrame(); poll();
+}
+const name = id => { const s = sets.find(s => s.id === id); return s?.label ?? s?.name ?? rest(id) };
+const rest = id => id.replace(/^\d+\//, '');
+
+// ---- renders and results
+$('render').onclick = async () => { const s = await api('studio/render', { set:set.id, recipes:[{ name:'', recipe:recipe() }] }); if (s) jobs(s) };
+let finished = new Set(), first = true;
+function jobs(s) {
+  let fresh = false;
+  $('jobs').replaceChildren(...s.jobs.slice(0, 8).map(j => {
+    const d = el('div', { className:'job' }), pc = j.total ? j.done / j.total * 100 : 0;
+    if (j.finished) {
+      if (!finished.has(j.id)) { finished.add(j.id); if (!first) { fresh = true; if (j.error && j.error !== 'cancelled') fail(j.error) } }
+      d.append(el('span', { className:j.error ? 'bad' : 'ok', textContent:j.error ? '✘ ' : '✔ ' }), j.label + (j.error ? ': ' + j.error : '') + (j.missing ? ` (${n(j.missing)} unreadable frames)` : ''));
+    } else {
+      const b = el('button', { textContent:'Cancel' }); b.onclick = async () => { const s = await api('studio/cancel', { job:j.id }); if (s) jobs(s) };
+      const bar = el('div', { className:'bar' }, el('div')); bar.firstChild.style.width = pc + '%';
+      d.append(el('div', { className:'row' }, el('span', { textContent:j.label + (!j.started ? ', waiting' : s.paused ? ', paused while the camera records' : pc >= 100 ? ', writing…' : j.total ? `, ${n(pc)} %` : '') }), b), bar);
+    }
+    return d;
+  }));
+  first = false; if (fresh) loadResults();
+}
+async function loadResults() {
+  const l = await api('studio/results'); if (!l) return; results = l; drawResults();
+}
+function drawResults() {
+  const l = set ? results.filter(r => r.set === set.id) : []; $('resbox').hidden = !l.length; if (set) $('allres').href = '/results#set=' + encodeURIComponent(set.id);
+  $('results').replaceChildren(...l.map(r => {
+    const url = f => '/files/' + r.id.split('/').map(encodeURIComponent).join('/') + '/' + encodeURIComponent(f), f = r.files[r.files.length - 1] ?? '', pic = /\.(png|jpg|tiff)$/.test(f), box = el('div', { className:'res' }), row = el('div', { className:'row' });
+    if (pic) { const a = el('a', { href:url(f), target:'_blank' }, el('img', { loading:'lazy', alt:f, src:'/api/studio/thumb?result=' + encodeURIComponent(r.id + '/' + f) })); box.append(a) }
+    const a = (f, t) => el('a', { href:url(f), target:'_blank', textContent:t, style:'color:var(--accent);margin-right:10px' });
+    const links = [el('b', { textContent:(r.favorite ? '★ ' : '') + (r.label ?? r.dir) }), ...r.files.map(x => a(x, /_planet\.\w+$/.test(x) ? 'planet' : 'image')), a('recipe.json', 'recipe')], u = r.used?.count && r.used;
+    if (r.recipe && r.set) { const b = el('button', { textContent:'Settings', title:'Open the set with the settings of this result' }); b.onclick = async () => { await open(r.set); if (set?.id === r.set) { fill(r.recipe); scrollTo(0, 0) } }; row.append(b) }
+    if (pic) { const b = el('button', { textContent:'Planet', title:'Project this image, with the little planet settings' }); b.onclick = async () => { const s = await api('studio/planet', { file:r.id + '/' + r.files[0], planet:planet(), like:recipe() }); if (s) jobs(s) }; row.append(b) }
+    box.append(el('div', {}, ...links, el('div', { className:'dim', textContent:`From ${r.source}` + (u ? `, ${n(u.count)} frames (${u.first}–${u.last}` + (u.one_out_of > 1 ? `, 1 out of ${u.one_out_of})` : ')') : '') }), el('span', { className:'dim', textContent:(r.size ? `${n(r.size[0])} × ${n(r.size[1])}, ` : '') + new Date(r.mtime * 1000).toLocaleString('en-GB', { dateStyle:'short', timeStyle:'short' }) }), row)); return box;
+  }));
+}
+
+// ---- recipes
+function describe(r) {
+  const f = `frames ${r.start}–${r.end ?? 'last'}` + (r.step > 1 ? `, 1 out of ${r.step}` : '');
+  return r.mode === 'slitscan' ? `${r.axis === 'row' ? 'horizontal' : 'vertical'} slit, ${r.fit && r.fit !== 'off' ? 'real proportions' : (r.size || 'all') + ' px'}, ${f}` : r.mode === 'average' ? `${r.merge}, ${f}` : `export, ${f}`;
+}
+function drawRecipes() {
+  const names = Object.keys(recipes); checked = new Set([...checked].filter(k => k in recipes));
+  $('recipes').replaceChildren(...names.map(k => {
+    const c = el('input', { type:'checkbox', checked:checked.has(k) }); c.onchange = () => { c.checked ? checked.add(k) : checked.delete(k); batch() };
+    const load = el('button', { textContent:'Load' }), del = el('button', { textContent:'×', title:'Delete ' + k, ariaLabel:'Delete ' + k });
+    load.onclick = () => { fill(recipes[k]); $('rname').value = k };
+    del.onclick = async () => { if (confirm(`Delete the recipe "${k}"?`)) { const r = await api('studio/recipes', { name:k, recipe:null }); if (r) { recipes = r; drawRecipes() } } };
+    return el('div', { className:'recipe' }, el('label', { className:'check', title:describe(recipes[k]) }, c, k), load, del);
+  }));
+  batch();
+}
+const batch = () => { $('batch').hidden = !checked.size; $('batch').disabled = !set };
+$('save').onclick = async () => { const k = $('rname').value.trim(); if (!k) return fail('Give the recipe a name'); if (k in recipes && !confirm(`Replace the recipe "${k}"?`)) return; const r = await api('studio/recipes', { name:k, recipe:recipe() }); if (r) { recipes = r; drawRecipes() } };
+$('batch').onclick = async () => { const s = await api('studio/render', { set:set.id, recipes:[...checked].map(k => ({ name:k, recipe:recipes[k] })) }); if (s) jobs(s) };
+
+// ---- refresh
+let timer, seen = 0;
+async function poll() {
+  clearTimeout(timer);
+  if (!document.hidden) {
+    const s = await api('studio/state');
+    if (s) {
+      jobs(s); const o = s.open;
+      if (set && o && o.id === set.id) {
+        $('loadbar').style.visibility = o.finished ? 'hidden' : 'visible'; $('loadbar').firstChild.style.width = o.loaded / o.to_load * 100 + '%';
+        if (o.error && set.error !== o.error) fail(set.error = o.error);
+        if (o.loaded !== seen || o.finished !== ready) { seen = o.loaded; ready = o.finished; showFrame(); preview() }
+      } else if (set && o) { // opened elsewhere, or slitcam was restarted
+        $('meta').textContent = 'Another set was opened in another window. Click this set to come back to it.'; set = null; $('work').hidden = true; $('render').disabled = true; drawSets();
+      }
+    }
+  }
+  timer = setTimeout(poll, 700);
+}
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) return;
+  await Promise.all([loadSets(), loadResults()]); // names, favourites and deletions made in the other tabs
+  if (set && sets.length && !sets.some(s => s.id === set.id)) { set = null; $('work').hidden = true; $('render').disabled = true; $('title').textContent = 'Choose a set'; $('meta').textContent = 'The previous one was deleted.'; drawSets(); drawResults() }
+  else if (set) $('title').textContent = name(set.id);
+  poll();
+});
+(async () => {
+  changed();
+  const [st, rec] = await Promise.all([api('state'), api('studio/recipes'), loadSets(), loadResults()]);
+  if (st) { $('camtab').hidden = !st.info; $('outdir').textContent = `Folder: ${st.out}/studio` }
+  recipes = rec ?? {}; drawRecipes(); poll();
+  // #<set>, or #<set>&<result> to start from the settings of a result
+  const [id, from] = location.hash.slice(1).split('&').map(decodeURIComponent); if (!id) return;
+  await open(id); const r = results.find(r => r.id === from); if (r?.recipe && set?.id === id) fill(r.recipe);
+})();
+</script>
+</body>
+</html>

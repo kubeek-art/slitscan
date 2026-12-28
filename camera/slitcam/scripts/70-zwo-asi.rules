@@ -1,0 +1,5 @@
+# ZWO ASI cameras (USB vendor 03c3), installed by slitcam/scripts/install-camera.sh
+# Access: members of "plugdev" (also over SSH) and the user of the local session (uaccess).
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="03c3", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+# The default 16 MB of kernel USB buffers is not enough for full-rate capture.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="03c3", RUN+="/bin/sh -c 'echo 200 > /sys/module/usbcore/parameters/usbfs_memory_mb'"

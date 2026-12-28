@@ -1,0 +1,20 @@
+# Web interface at boot (headless Raspberry Pi). Adapt User and the paths, then:
+#   sudo cp slitcam.service /etc/systemd/system/ && sudo systemctl enable --now slitcam
+[Unit]
+Description=slitcam, ZWO ASI capture
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+SupplementaryGroups=plugdev
+# 0.0.0.0 opens the interface to the whole local network, without a password.
+ExecStart=/usr/local/bin/slitcam serve --listen 0.0.0.0:8080 --out /home/pi/captures
+# slitcam exits when the camera is unplugged: systemd retries until it is back.
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,30 @@
+[package]
+name = "slitcam"
+version = "0.1.0"
+edition = "2021"
+description = "High-speed capture and slitscan for ZWO ASI cameras (CLI + web interface)"
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+axum = { version = "0.8.9", features = ["ws"] }
+chrono = "0.4.46"
+clap = { version = "4.6.10", features = ["derive"] }
+crossbeam-channel = "0.5.17"
+ctrlc = { version = "3.5.4", features = ["termination"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "tiff", "bmp"] }
+jpeg-encoder = "0.7.1"
+libc = "0.2.192"
+libusb1-sys = { version = "0.7.0", features = ["vendored"] }
+png = "0.18.1"
+rayon = "1.12.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
