@@ -20,3 +20,7 @@ cache
 hardware/inspiration
 
 
+
+# ZWO SDK and its documentation (download from ZWO)
+camera/ASI_linux_mac_SDK_*/
+camera/ASI_Camera_SDK_doc/
